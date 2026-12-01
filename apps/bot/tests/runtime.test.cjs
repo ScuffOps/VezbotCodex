@@ -128,8 +128,9 @@ test('verification grants ordinary member permissions only from the configured b
 
 test('configured reaction adds and removes only the matching alert role', async () => {
   const changes = [];
+  const config = { channelId: 'roles', messageId: 'card' };
   const { setReactionRole } = loadService('reaction-role.service', {
-    integrationConfig: { findUnique: async () => ({ enabled: true, config: '{"channelId":"roles","messageId":"card"}' }) },
+    integrationConfig: { findUnique: async () => ({ enabled: true, config: JSON.stringify(config) }) },
     roleMenu: { findFirst: async ({ select }) => ({
       options: select.options.where.emoji === '📺' ? [{ roleId: 'alert' }] : [],
     }) },
@@ -149,4 +150,9 @@ test('configured reaction adds and removes only the matching alert role', async 
   await setReactionRole('add', reaction, user);
   await setReactionRole('remove', reaction, user);
   assert.deepEqual(changes, [['add', 'alert'], ['remove', 'alert']]);
+  config.additionalMessageIds = ['games'];
+  const games = { ...reaction, message: { ...reaction.message, id: 'games' } };
+  await setReactionRole('add', { ...games, message: { ...games.message, channelId: 'other' } }, user);
+  await setReactionRole('add', games, user);
+  assert.deepEqual(changes.slice(2), [['add', 'alert']]);
 });

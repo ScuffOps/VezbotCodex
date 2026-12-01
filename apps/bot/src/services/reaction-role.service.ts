@@ -4,7 +4,11 @@ import { logger } from "@vezbot/discord";
 import { z } from "zod";
 
 type ReactionEvent = ClientEvents[Events.MessageReactionAdd];
-const reactionBinding = z.object({ messageId: z.string(), channelId: z.string() });
+const reactionBinding = z.object({
+  channelId: z.string(),
+  messageId: z.string(),
+  additionalMessageIds: z.array(z.string()).default([]),
+});
 
 export async function setReactionRole(
   action: "add" | "remove",
@@ -22,8 +26,9 @@ export async function setReactionRole(
     });
     if (!integration?.enabled) return;
     const binding = reactionBinding.safeParse(JSON.parse(integration.config ?? "null"));
-    if (!binding.success || binding.data.messageId !== context.messageId
-        || binding.data.channelId !== context.channelId) return;
+    if (!binding.success || binding.data.channelId !== context.channelId) return;
+    const { messageId, additionalMessageIds } = binding.data;
+    if (context.messageId !== messageId && !additionalMessageIds.includes(context.messageId)) return;
 
     const menu = await prisma.roleMenu.findFirst({
       where: { ...context, exclusive: false, maxSelections: 0 },
