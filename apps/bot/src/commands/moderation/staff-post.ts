@@ -24,6 +24,8 @@ export const data = new SlashCommandBuilder()
     .setMaxLength(3000));
 
 const noMentions = { parse: [] };
+const staffCategory = "1573846879748497447";
+const botLogs = "1578819622847783006";
 const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 
 async function authorize(guild: Guild, user: string, sourceId: string, destinationId: string) {
@@ -38,10 +40,28 @@ async function authorize(guild: Guild, user: string, sourceId: string, destinati
   const staff = [moderators, config?.adminRoleId, config?.modRoleId]
     .some(id => id && id !== guild.id && member.roles.cache.has(id));
   if (!staff && !member.permissions.has(PermissionFlagsBits.ManageGuild)) return null;
-  if (source?.type !== ChannelType.GuildText ||
-      source.permissionsFor(guild.roles.everyone).has(PermissionFlagsBits.ViewChannel) ||
-      !source.permissionsFor(member).has(required)) return null;
-  if (target?.type !== ChannelType.GuildText && target?.type !== ChannelType.GuildAnnouncement) return null;
+  if (!source || !target) return null;
+  const inThread = source.type === ChannelType.PublicThread;
+  const parent = inThread && source.parentId
+    ? await guild.channels.fetch(source.parentId, { force: true })
+    : source;
+  if (!parent || parent.permissionsFor(guild.roles.everyone)?.has(PermissionFlagsBits.ViewChannel) !== false) {
+    return null;
+  }
+  const approved = parent.id === botLogs || parent.parentId === staffCategory;
+  if (inThread) {
+    if (!approved || source.archived || source.locked) return null;
+    const threadAccess = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessagesInThreads];
+    if (!parent.permissionsFor(member)?.has(threadAccess)) return null;
+    if (target.id === source.id && target.type === ChannelType.PublicThread) {
+      return parent.permissionsFor(bot)?.has(threadAccess) ? target : null;
+    }
+  } else {
+    const regularText = source.type === ChannelType.GuildText;
+    if (!regularText && !(approved && source.type === ChannelType.GuildAnnouncement)) return null;
+    if (!source.permissionsFor(member).has(required)) return null;
+  }
+  if (target.type !== ChannelType.GuildText && target.type !== ChannelType.GuildAnnouncement) return null;
   if (!target.permissionsFor(member).has(required) || !target.permissionsFor(bot).has(required)) return null;
   return target;
 }
