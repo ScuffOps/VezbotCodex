@@ -4,11 +4,12 @@ const { prisma } = require("@vezbot/database");
 const assistant = require("../dist/services/staff-assistant");
 const command = require("../dist/commands/moderation/staff-post");
 
-for (const mode of ["manual", "revise", "cancel", "expired", "revoked", "public", "outsider", "poll", "forum", "other-thread", "locked", "bot-logs"]) {
+for (const mode of ["manual", "revise", "cancel", "expired", "revoked", "public", "outsider", "poll", "forum", "other-thread", "locked", "bot-logs", "cleric", "high-cleric"]) {
   test("staff-post " + mode, async t => {
     let checks = 0;
     const sent = [];
-    const member = { roles: { cache: new Set(mode === "outsider" ? [] : ["1573846876640382982"]) },
+    const roles = { outsider: [], cleric: ["1573846876640382984"], "high-cleric": ["1573846876682195054"] };
+    const member = { roles: { cache: new Set(roles[mode] ?? ["1573846876640382982"]) },
       permissions: { has: () => false } };
     const threaded = ["forum", "other-thread", "locked"].includes(mode);
     const parent = {
@@ -50,7 +51,7 @@ for (const mode of ["manual", "revise", "cancel", "expired", "revoked", "public"
         },
       }),
     });
-    assert.equal(sent.length, ["manual","revise","poll","forum","bot-logs"].includes(mode) ? 1 : 0);
+    assert.equal(sent.length, ["manual","revise","poll","forum","bot-logs","cleric","high-cleric"].includes(mode) ? 1 : 0);
     if (sent.length) {
       assert.equal(sent[0].enforceNonce, true);
       assert.deepEqual(sent[0].allowedMentions.parse, []);

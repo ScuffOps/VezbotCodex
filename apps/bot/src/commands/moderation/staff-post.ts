@@ -8,7 +8,11 @@ import { prisma } from "@vezbot/database";
 import { askStaff, type Suggestion } from "../../services/staff-assistant";
 
 const foxFam = "1573846876325683381";
-const moderators = "1573846876640382982";
+const moderatorRoles = [
+  "1573846876640382982", // mods
+  "1573846876640382984", // CLERIC
+  "1573846876682195054", // High Cleric
+];
 
 export const data = new SlashCommandBuilder()
   .setName("staff-post")
@@ -37,7 +41,7 @@ async function authorize(guild: Guild, user: string, sourceId: string, destinati
     prisma.guildConfig.findUnique({ where: { guildId: guild.id },
       select: { adminRoleId: true, modRoleId: true } }),
   ]);
-  const staff = [moderators, config?.adminRoleId, config?.modRoleId]
+  const staff = [...moderatorRoles, config?.adminRoleId, config?.modRoleId]
     .some(id => id && id !== guild.id && member.roles.cache.has(id));
   if (!staff && !member.permissions.has(PermissionFlagsBits.ManageGuild)) return null;
   if (!source || !target) return null;
