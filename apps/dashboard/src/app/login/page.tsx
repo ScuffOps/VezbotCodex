@@ -1,5 +1,6 @@
 'use client';
 
+import { DashboardBrand } from '@/components/dashboard-brand';
 import { useEffect, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { LogIn } from 'lucide-react';
@@ -15,11 +16,7 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen flex items-center justify-center p-4">
       <div className="glass-panel p-8 max-w-md w-full text-center animate-fade-in">
-        <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center">
-          <span className="text-2xl font-bold text-white">VF</span>
-        </div>
-
-        <h1 className="text-2xl font-bold mb-2">Sign in to Vezbot_FIN</h1>
+        <DashboardBrand placement="login" />
         <p className="text-muted-foreground mb-8">
           Use Discord to open the servers you can manage and continue into the dashboard.
         </p>
@@ -45,7 +42,7 @@ export default function LoginPage() {
         </button>
 
         <p className="mt-6 text-sm text-muted">
-          Vezbot_FIN only requests the identity and guild scopes needed to verify dashboard access.
+          VezbotsU⏖U only requests the identity and guild scopes needed to verify dashboard access.
         </p>
       </div>
     </main>

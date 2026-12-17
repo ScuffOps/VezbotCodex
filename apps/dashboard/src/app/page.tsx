@@ -1,3 +1,4 @@
+import { DashboardBrand } from '@/components/dashboard-brand';
 import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
@@ -17,13 +18,7 @@ export default async function HomePage() {
         <div className="absolute inset-0 bg-gradient-to-b from-primary/10 to-transparent pointer-events-none" />
 
         <div className="max-w-4xl mx-auto text-center animate-fade-in">
-          <div className="w-20 h-20 mx-auto mb-8 rounded-2xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/20">
-            <span className="text-3xl font-bold text-white">VF</span>
-          </div>
-
-          <h1 className="text-5xl font-bold mb-6 bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-            Vezbot_FIN
-          </h1>
+          <DashboardBrand placement="home" />
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl mx-auto">
             Operate Discord servers through a live bot and a staged web control plane built for
             tickets, moderation, role menus, reminders, and integrations.
@@ -57,7 +52,7 @@ export default async function HomePage() {
       </section>
 
       <footer className="py-8 px-4 text-center text-muted">
-        <p>© 2026 Vezbot_FIN</p>
+        <p>© 2026 VezbotsU⏖U</p>
       </footer>
     </main>
   );

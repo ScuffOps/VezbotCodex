@@ -1,5 +1,6 @@
 'use client';
 
+import { DashboardBrand } from '@/components/dashboard-brand';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -129,15 +130,7 @@ export function DashboardNav({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center">
-            <span className="text-sm font-bold text-white">VF</span>
-          </div>
-          <div>
-            <h3 className="font-semibold text-sm">Vezbot_FIN</h3>
-            <p className="text-xs text-muted">Control plane</p>
-          </div>
-        </div>
+        <DashboardBrand placement="sidebar" />
       </div>
 
       <div className="flex-1 space-y-1">

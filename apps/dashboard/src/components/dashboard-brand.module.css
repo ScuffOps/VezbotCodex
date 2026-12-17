@@ -1,0 +1,23 @@
+.home { --size: 9rem; font-size: clamp(2rem, 7vw, 3rem); margin-bottom: 1.5rem; }
+.login { --size: 6.5rem; font-size: 1.5rem; margin-bottom: .5rem; }
+.sidebar { --size: 3rem; font-size: .875rem; display: flex; align-items: center; gap: .75rem; }
+.avatar {
+  display: block;
+  flex: none;
+  width: var(--size);
+  aspect-ratio: 1;
+  margin: 0 auto 1rem;
+  background: url('/vez-fez.png') 7.6% center / 220% 110% no-repeat;
+}
+.sidebar .avatar { margin: 0; }
+.avatar:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 20%; }
+.name { position: relative; display: inline-block; white-space: nowrap; }
+[data-fez='true'] .avatar { background-position: 92.4% center; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-fez='true'] .name, [data-fez='true'] .avatar { animation: glitch 220ms steps(2, end); }
+  @keyframes glitch {
+    20% { transform: translateX(-2px); text-shadow: 3px 0 #00d2e2; }
+    55% { transform: translateX(2px); text-shadow: -3px 0 #ed4663; }
+    80% { transform: translateX(-1px); }
+  }
+}

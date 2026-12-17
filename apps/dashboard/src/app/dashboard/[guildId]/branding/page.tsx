@@ -80,7 +80,7 @@ export default async function BrandingPage({ params, searchParams }: PageProps) 
             <Field
               name="brandName"
               label="Brand name"
-              placeholder="Vezbot_FIN"
+              placeholder="VezzyBoii"
               maxLength={80}
               defaultValue={config.brandName ?? ''}
               help="Display name used in branding-aware surfaces."
@@ -107,7 +107,7 @@ export default async function BrandingPage({ params, searchParams }: PageProps) 
               <Field
                 name="footerText"
                 label="Default footer"
-                placeholder="Powered by Vezbot_FIN"
+                placeholder="Powered by VezzyBoii"
                 maxLength={200}
                 defaultValue={config.footerText ?? ''}
                 help="Shared footer text for embed-like surfaces."

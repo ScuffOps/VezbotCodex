@@ -25,7 +25,7 @@ export default async function GuildsPage() {
     <main className="min-h-screen p-4 md:p-8">
       <div className="max-w-4xl mx-auto">
         <div className="mb-8 animate-fade-in">
-          <p className="text-xs uppercase tracking-[0.24em] text-primary mb-3">Guild access</p>
+          <p className="text-xs uppercase tracking-[0.24em] text-primary mb-3">VezbotsU⏖U ／ Guild access</p>
           <h1 className="text-3xl font-bold mb-2">Select a server</h1>
           <p className="text-muted-foreground">
             Only guilds where you have Manage Server or Administrator permissions are shown here.
@@ -57,7 +57,7 @@ export default async function GuildsPage() {
                 rel="noopener noreferrer"
                 className="btn btn-primary"
               >
-                Add Vezbot_FIN to a server
+                Add VezzyBoii to a server
               </a>
             </div>
           </div>

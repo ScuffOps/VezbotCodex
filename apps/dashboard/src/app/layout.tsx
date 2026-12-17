@@ -6,8 +6,8 @@ import { Providers } from './providers';
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Vezbot_FIN',
-  description: 'Operate your Vezbot_FIN Discord server settings from one control panel.',
+  title: 'VezbotsU⏖U',
+  description: 'Operate your VezzyBoii Discord server settings from one control panel.',
   icons: {
     icon: '/favicon.ico',
   },
