@@ -7,12 +7,12 @@
   width: var(--size);
   aspect-ratio: 1;
   margin: 0 auto 1rem;
-  background: url('/vez-fez.png') 7.6% center / 220% 110% no-repeat;
+  background: url('/vez-fez.png?v=19062288') 8.3333% center / 220% 110% no-repeat;
 }
 .sidebar .avatar { margin: 0; }
 .avatar:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 20%; }
 .name { position: relative; display: inline-block; white-space: nowrap; }
-[data-fez='true'] .avatar { background-position: 92.4% center; }
+[data-fez='true'] .avatar { background-position: 91.6667% center; }
 @media (prefers-reduced-motion: no-preference) {
   [data-fez='true'] .name, [data-fez='true'] .avatar { animation: glitch 220ms steps(2, end); }
   @keyframes glitch {
