@@ -41,8 +41,10 @@ function stereo(pcm) {
     b.fill(pcm.subarray(i, i + 2), i * 4, i * 4 + 8);
   return b;
 }
+const { Diagnostics, eventReason, conversationRequest } = require("./diagnostics.cjs");
 class Room {
   constructor(channel, connection) {
+    this.diagnostics = new Diagnostics();
     this.ch = channel;
     this.conn = connection;
     this.player = V.createAudioPlayer();
@@ -80,15 +82,9 @@ class Room {
     channel.client.on("messageCreate", this.message);
     channel.client.on("voiceStateUpdate", this.change);
   }
-  fault(kind) {
+  fault(kind, reason, code) {
     if (this.closed || this.paused) return;
-    this.lastError = kind;
-    if (Date.now() - (this.warned || 0) > 30000) {
-      this.warned = Date.now();
-      this.ch
-        .send("Hangout issue with " + kind + ". Try /hangout status.")
-        .catch(() => {});
-    }
+    this.diagnostics.record(kind, reason, code);
   }
   interrupt() {
     this.epoch++;
@@ -142,6 +138,7 @@ class Room {
       idle,
       end,
       watch,
+      startup,
       started = false,
       stopped = false,
       frames = 0,
@@ -156,6 +153,7 @@ class Room {
         stopped = true;
         clearTimeout(end);
         clearTimeout(idle);
+        clearTimeout(startup);
         clearTimeout(watch);
         this.feeds.delete(id);
         stream.destroy();
@@ -165,12 +163,22 @@ class Room {
       },
     };
     this.feeds.set(id, feed);
-    const fail = () => {
+    const fail = (reason, code) => {
       if (!stopped) {
-        this.fault("transcription");
+        this.fault("transcription", reason, code);
         feed.stop();
       }
     };
+    startup = setTimeout(() => fail("session timeout"), 10000);
+    function transmit(msg, commit) {
+      if (stopped) return;
+      try {
+        socket.send(msg);
+        if (commit && !watch) watch = setTimeout(() => fail("commit timeout"), 6000);
+      } catch {
+        fail("socket");
+      }
+    }
     function send(commit) {
       const audio = Buffer.concat(chunks);
       chunks = [];
@@ -180,31 +188,46 @@ class Room {
         sample_rate: 16000,
         commit,
       });
-      if (started && socket.readyState === WS.OPEN) socket.send(msg);
-      else if (queue.length < 70) queue.push(msg);
-      else fail();
+      if (started && socket.readyState === WS.OPEN) transmit(msg, commit);
+      else if (queue.length < 70) queue.push({ msg, commit });
+      else fail("queue full");
     }
     socket.on("message", (b) => {
       if (stopped) return;
       try {
         const m = JSON.parse(b.toString());
         if (m.message_type === "session_started") {
+          clearTimeout(startup);
           started = true;
-          for (const q of queue) socket.send(q);
+          for (const q of queue) transmit(q.msg, q.commit);
           queue = [];
         } else if (m.message_type === "committed_transcript") {
           waiting = Math.max(0, waiting - 1);
-          if (!waiting) clearTimeout(watch);
+          clearTimeout(watch);
+          watch = waiting ? setTimeout(() => fail("commit timeout"), 6000) : undefined;
           this.add(id, "voice", m.text || "");
           this.schedule();
-        } else if (m.message_type.includes("error") || m.error) fail();
+        } else if (typeof m.message_type !== "string") {
+          fail("invalid event");
+        } else {
+          const reason = eventReason(m.message_type);
+          if (reason || m.message_type.includes("error") || m.error)
+            fail(reason || "provider");
+        }
       } catch {
-        fail();
+        fail("invalid event");
       }
     });
-    socket.on("error", fail);
-    socket.on("close", fail);
-    stream.on("error", fail);
+    socket.on("unexpected-response", (_request, response) => {
+      response.destroy();
+      fail("http", response.statusCode);
+    });
+    socket.on("error", () => fail("socket"));
+    socket.on("close", (code) => {
+      if (code === 1000 && !feed.busy) feed.stop();
+      else fail("closed", code);
+    });
+    stream.on("error", () => fail("receive"));
     idle = setTimeout(feed.stop, 15000);
     stream.on("data", (packet) => {
       if (stopped) return;
@@ -216,7 +239,12 @@ class Room {
       }
       let power = 0;
       for (let i = 0; i < pcm.length; i += 2) power += pcm.readInt16LE(i) ** 2;
-      if (power < (pcm.length / 2) * 80 ** 2) return;
+      // Preserve short quiet gaps inside a turn without extending the
+      // silence timer or counting quiet packets toward the speech trigger.
+      if (power < (pcm.length / 2) * 80 ** 2) {
+        if (active && frames && chunks.length < 15) chunks.push(pcm);
+        return;
+      }
       clearTimeout(idle);
       clearTimeout(end);
       active = true;
@@ -226,18 +254,14 @@ class Room {
       if (frames >= 750) {
         waiting++;
         send(true);
-        clearTimeout(watch);
-        watch = setTimeout(fail, 6000);
         frames = 0;
-      } else if (chunks.length >= 5) send(false);
+      } else if (frames >= 3 && chunks.length >= 5) send(false);
       end = setTimeout(() => {
         active = false;
         if (frames >= 3) {
           chunks.push(Buffer.alloc(9600));
           waiting++;
           send(true);
-          clearTimeout(watch);
-          watch = setTimeout(fail, 6000);
         } else chunks = [];
         frames = 0;
         idle = setTimeout(feed.stop, 15000);
@@ -257,9 +281,14 @@ class Room {
     this.history = this.history.slice(-18);
     const timeout = setTimeout(() => {
       ctrl.abort();
-      if (n === this.epoch) this.fault("timeout");
+      if (n === this.epoch) {
+        this.fault(phase, "timeout");
+        this.player.stop(true);
+        output.destroy();
+      }
     }, 20000);
     let phase = "conversation",
+      reason = "transport",
       answer = "",
       mode = "",
       spoken = "",
@@ -283,7 +312,14 @@ class Room {
           body: JSON.stringify({ text: phrase, model_id: "eleven_flash_v2_5" }),
         },
       );
-      if (!r.ok) throw Error("speech");
+      if (!r.ok) {
+        if (live()) {
+          this.fault("Eren voice", "http", r.status);
+          ctrl.abort();
+          output.end();
+        }
+        return;
+      }
       let carry = Buffer.alloc(0);
       for await (const chunk of r.body) {
         if (!live()) return;
@@ -308,14 +344,14 @@ class Room {
           .then(() => say(phrase))
           .catch(() => {
             if (live()) {
-              this.fault("Eren voice");
+              this.fault("Eren voice", "transport");
               ctrl.abort();
               output.end();
             }
           });
     };
     try {
-      const r = await fetch("https://api.openai.com/v1/chat/completions", {
+      const r = await conversationRequest({
         method: "POST",
         signal,
         headers: {
@@ -336,7 +372,12 @@ class Room {
           ],
         }),
       });
-      if (!r.ok) throw Error();
+      if (!live()) return;
+      if (!r.ok) {
+        this.fault(phase, "http", r.status);
+        return;
+      }
+      reason = "stream error";
       let buf = "";
       const dec = new TextDecoder();
       for await (const b of r.body) {
@@ -346,8 +387,11 @@ class Room {
         buf = lines.pop();
         for (const l of lines) {
           if (!l.startsWith("data: ") || l.trim() === "data: [DONE]") continue;
-          const token =
-            JSON.parse(l.slice(6)).choices?.[0]?.delta?.content || "";
+          reason = "invalid stream";
+          const event = JSON.parse(l.slice(6));
+          reason = "stream error";
+          if (event.error) throw Error();
+          const token = event.choices?.[0]?.delta?.content || "";
           answer += token;
           if (!mode) {
             const match = answer.match(/^(SAY|CHAT)\s+/);
@@ -364,18 +408,22 @@ class Room {
       if (!content) return;
       if (mode === "CHAT") {
         phase = "side chat";
+        reason = "failed";
         await this.ch.send({
           content: content.slice(0, 1900),
           allowedMentions: { parse: [] },
         });
       } else {
-        phase = "speech";
+        phase = "Eren voice";
         flush();
         await chain;
       }
       if (live()) this.history.push({ role: "assistant", content });
     } catch {
-      if (n === this.epoch) this.fault(phase);
+      if (live()) {
+        this.fault(phase, reason);
+        ctrl.abort();
+      }
     } finally {
       clearTimeout(timeout);
       output.end();
@@ -388,6 +436,7 @@ class Room {
   }
   pause() {
     this.paused = true;
+    this.diagnostics.clear();
     this.hush();
     this.history = [];
   }

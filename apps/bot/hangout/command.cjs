@@ -21,11 +21,11 @@ async function execute(i) {
         i.client.user.id +
         ") • " +
         (r
-          ? (r.paused ? "paused" : "listening") +
+          ? (r.paused ? "paused" : "connected") +
             " • " +
             (r.textOnly ? "chat" : "voice + chat") +
-            " • last issue " +
-            (r.lastError || "none")
+            "\nLast issues since join or resume\n" +
+            r.diagnostics.summary()
           : "offline"),
     );
   if (r && sub === "hush") {
@@ -79,7 +79,7 @@ async function execute(i) {
       if (!ch.members.has(i.user.id) || g.members.me.voice.channelId !== ch.id)
         throw Error();
       rooms.set(g.id, new Room(ch, c));
-      return i.editReply("Open conversation is on. No wake word needed.");
+      return i.editReply("Connected to voice. No wake word needed. Speech is unverified. Use /hangout status for private diagnostics.");
     } catch {
       if (c && c.state.status !== V.VoiceConnectionStatus.Destroyed)
         c.destroy();
