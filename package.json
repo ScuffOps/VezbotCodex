@@ -19,7 +19,7 @@
     "register-commands": "corepack pnpm --filter bot register-commands"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.12.0"
   },
   "packageManager": "pnpm@9.15.4"
 }

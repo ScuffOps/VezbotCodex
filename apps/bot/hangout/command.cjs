@@ -1,0 +1,109 @@
+const { Room, data, rooms } = require("./hangout.cjs");
+const V = require("@discordjs/voice");
+const { ChannelType, PermissionFlagsBits: P } = require("discord.js");
+async function execute(i) {
+  const sub = i.options.getSubcommand(),
+    g = i.guild,
+    ch = g?.members.cache.get(i.user.id)?.voice.channel,
+    r = rooms.get(g?.id);
+  const reply = (content) => i.reply({ content, ephemeral: true });
+  if (!ch || ch.type !== ChannelType.GuildVoice)
+    return reply("Join a regular server VC first.");
+  if (g.id !== "1091629618307551282" || ch.id !== "1350374342940295168")
+    return reply("Voice testing is limited to the selected FoxFam channel.");
+  if (r && ch.id !== r.ch.id)
+    return reply("A hangout is already active elsewhere.");
+  if (sub === "status")
+    return reply(
+      "App " +
+        i.client.user.tag +
+        " (" +
+        i.client.user.id +
+        ") • " +
+        (r
+          ? (r.paused ? "paused" : "listening") +
+            " • " +
+            (r.textOnly ? "chat" : "voice + chat") +
+            " • last issue " +
+            (r.lastError || "none")
+          : "offline"),
+    );
+  if (r && sub === "hush") {
+    r.hush();
+    return reply("Quiet. For once.");
+  }
+  if (r && sub === "pause") {
+    r.pause();
+    return reply("Listening and playback stopped. Session context cleared.");
+  }
+  if (
+    !i.memberPermissions.has(P.ManageGuild) &&
+    !i.memberPermissions.has(P.ModerateMembers)
+  )
+    return reply("A moderator can control this session.");
+  if (sub === "join") {
+    if (r || V.getVoiceConnection(g.id)) return reply("Already connected.");
+    if (
+      ["VOICE_ENABLED", "VOICE_GROUP_ENABLED"].some((k) =>
+        /^(false|off|0)$/i.test(process.env[k] || ""),
+      )
+    )
+      return reply("Group voice is disabled in Railway.");
+    if (!process.env.OPENAI_API_KEY || !process.env.ELEVENLABS_API_KEY)
+      return reply("Voice provider keys missing.");
+    if (
+      !ch
+        .permissionsFor(g.members.me)
+        .has([P.ViewChannel, P.Connect, P.Speak, P.SendMessages])
+    )
+      return reply(
+        "I need View Channel, Connect, Speak and Send Messages here.",
+      );
+    await i.deferReply({ ephemeral: true });
+    let c;
+    try {
+      await ch.send(
+        "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including this VC chat via OpenAI. Replies may be spoken or typed. Anyone here can use /hangout pause or /hangout hush.",
+      );
+      if (i.member.voice.channelId !== ch.id || V.getVoiceConnection(g.id))
+        return i.editReply("Channel changed or occupied. Try again.");
+      c = V.joinVoiceChannel({
+        channelId: ch.id,
+        guildId: g.id,
+        adapterCreator: g.voiceAdapterCreator,
+        selfDeaf: false,
+        selfMute: false,
+      });
+      c.on("error", () => {});
+      await V.entersState(c, V.VoiceConnectionStatus.Ready, 15000);
+      if (!ch.members.has(i.user.id) || g.members.me.voice.channelId !== ch.id)
+        throw Error();
+      rooms.set(g.id, new Room(ch, c));
+      return i.editReply("Open conversation is on. No wake word needed.");
+    } catch {
+      if (c && c.state.status !== V.VoiceConnectionStatus.Destroyed)
+        c.destroy();
+      return i.editReply(
+        "Could not join. Check voice permissions and UDP connectivity.",
+      );
+    }
+  }
+  if (!r) return reply("No active session.");
+  if (sub === "leave") {
+    r.close();
+    return reply("Disconnected.");
+  }
+  if (sub === "resume") {
+    if (!r.paused) return reply("Already listening.");
+    await ch.send(
+      "AI listening is resuming for voice and this chat. Use /hangout pause to stop.",
+    );
+    r.paused = false;
+  }
+  if (sub === "speak" || sub === "text") {
+    r.interrupt();
+    r.textOnly = sub === "text";
+  }
+  return reply("Updated. Use /hangout status to check.");
+}
+module.exports = { data, execute };

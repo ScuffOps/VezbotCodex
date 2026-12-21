@@ -16,7 +16,10 @@
     "@vezbot/discord": "workspace:*",
     "discord.js": "^14.18.0",
     "pino": "^9.6.0",
-    "zod": "^3.24.2"
+    "zod": "^3.24.2",
+    "@discordjs/voice": "0.19.2",
+    "opusscript": "0.0.8",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
