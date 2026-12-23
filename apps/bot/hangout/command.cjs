@@ -86,9 +86,12 @@ async function execute(i) {
         return i.editReply("Voice bot needs Connect and Speak.");
       const selection = await selectVoiceModel();
       if (!selection.model) return i.editReply("No conversation model passed the join test. " + selection.report);
-      await ch.send(
-        "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including this VC chat via OpenAI. Replies may be spoken or typed. Use /hangout memory enable to remember short icebreaker answers across calls, or /hangout memory forget to delete yours. Anyone here can use /hangout pause or /hangout hush.",
-      );
+      await ch.send({
+        content: "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including VC chat via OpenAI. Anyone here can use /hangout pause or /hangout hush.\n\nOptional memory: click once to let OpenAI summarize your icebreaker answers. I keep up to six short details for future group calls in this server. Review with /hangout memory show or erase and disable with /hangout memory forget.",
+        components: [{ type: 1, components: [
+          { type: 2, style: 1, label: "Remember my answers", custom_id: "hangout:remember" },
+        ] }],
+      });
       if (i.member.voice.channelId !== ch.id || V.getVoiceConnection(g.id))
         return i.editReply("Channel changed or occupied. Try again.");
       c = V.joinVoiceChannel({

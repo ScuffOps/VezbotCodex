@@ -115,6 +115,16 @@ async function handleCommand(interaction: ChatInputCommandInteraction): Promise<
 async function handleButton(interaction: ButtonInteraction): Promise<void> {
   const customId = interaction.customId;
 
+  if (customId === "hangout:remember") {
+    if (interaction.guildId !== "1091629618307551282" || interaction.channelId !== "1350374342940295168") {
+      await interaction.reply({ content: "Use this in THE ATELIER.", ephemeral: true });
+      return;
+    }
+    const { manageMemory } = require("../../hangout/icebreakers.cjs");
+    await manageMemory(interaction, "enable");
+    return;
+  }
+
   if (customId === VERIFY_BUTTON_ID) {
     await verifyMember(interaction);
     return;
