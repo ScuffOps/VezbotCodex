@@ -1,3 +1,4 @@
+const { manageMemory } = require("./icebreakers.cjs");
 const { selectVoiceModel } = require("./diagnostics.cjs");
 const { voiceGuild } = require("./voice-client.cjs");
 const { Room, data, rooms } = require("./hangout.cjs");
@@ -9,6 +10,8 @@ async function execute(i) {
     ch = g?.members.cache.get(i.user.id)?.voice.channel,
     r = rooms.get(g?.id);
   const reply = (content) => i.reply({ content, ephemeral: true });
+  if (g && i.options.getSubcommandGroup(false) === "memory")
+    return manageMemory(i, sub);
   if (!ch || ch.type !== ChannelType.GuildVoice)
     return reply("Join a regular server VC first.");
   if (g.id !== "1091629618307551282" || ch.id !== "1350374342940295168")
@@ -84,7 +87,7 @@ async function execute(i) {
       const selection = await selectVoiceModel();
       if (!selection.model) return i.editReply("No conversation model passed the join test. " + selection.report);
       await ch.send(
-        "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including this VC chat via OpenAI. Replies may be spoken or typed. Anyone here can use /hangout pause or /hangout hush.",
+        "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including this VC chat via OpenAI. Replies may be spoken or typed. Use /hangout memory enable to remember short icebreaker answers across calls, or /hangout memory forget to delete yours. Anyone here can use /hangout pause or /hangout hush.",
       );
       if (i.member.voice.channelId !== ch.id || V.getVoiceConnection(g.id))
         return i.editReply("Channel changed or occupied. Try again.");

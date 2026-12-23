@@ -328,3 +328,14 @@ model Poll {
   @@index([guildId, createdAt])
   @@map("polls")
 }
+
+model HangoutProfile {
+  id       String   @id @default(cuid())
+  guildId  String   @map("guild_id")
+  userId   String   @map("user_id")
+  facts    String[] @default([])
+  revision Int      @default(0)
+
+  @@unique([guildId, userId])
+  @@map("hangout_profiles")
+}
