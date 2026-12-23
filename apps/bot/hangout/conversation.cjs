@@ -16,7 +16,25 @@ function nameOf(m){
   }
   return short(m.nickname||m.displayName||"Guest").replace(/[^\p{L}\p{N} _-]/gu,"").trim().slice(0,28)||"Guest";
 }
-function lookup(turn){
+function publicQuestion(turn, members=[]){
+  if(!turn)return;
+  const address=/^(?:hey[ ,]+)?(?:daddy )?(?:eren|erin|aaron)\b[ ,:!.-]*/i;
+  const raw=turn.words.trim().replace(/’/g,"'");
+  if(!turn.isVeri && !address.test(raw))return;
+  const q=raw.replace(address,"").replace(/^(?:can|could|would) you (?:please )?(?:tell me |explain |find out )/i,"").replace(/^(?:do you know|tell me|give me) /i,"");
+  if(/\b(?:this|that|it|those|these|here|there)\s*[?.!]*$/i.test(q) || /\b(?:don\x27t|do not|without)\s+(?:look|check|use|go online)/i.test(q))return;
+  if(q.length<8 || q.length>250 || !/^(who|what|which|when|where|why|how|is|are|was|were|can|do|did|does|has|have|will|explain|compare|define|name|list|best|latest)\b/i.test(q))return;
+  if(/\b(?:my|mine|i|me|ours?|we|us|your|you|he|him|his|she|her|they|them|their|veri|scuffy|foxfam|chat|mods?|vc|private|secret|password|key|token|address|phone|email|login|account|dm|webhook|credentials?|meeting|transcript|remember|think|feel|prefer|opinion|favorite|search|google|browse|offline)\b|@|https?:|www\.|[a-z0-9_-]{28,}|\d{6}|[\r\n;]|[?!].+\w/i.test(q))return;
+  const tokens=q.toLowerCase().split(/[^\p{L}\p{N}_]+/u);
+  const names=[...aliases.keys(),...aliases.values()];
+  for(const m of members) names.push(nameOf(m),m.user?.username,m.displayName);
+  if(names.some(n=>n && (tokens.includes(n.toLowerCase()) || (n.includes(" ") && q.toLowerCase().includes(n.toLowerCase())))))return;
+  return {query:q};
+}
+function needsSearch(answer){
+  return /^SEARCH$/i.test(answer.trim()) || /^(?:SAY|CHAT)\s+.{0,60}\b(?:i(?:'m| am) (?:not sure|unsure)|i (?:don'?t know|can'?t (?:verify|confirm|browse|search)|don'?t have (?:access|that information|live|current))|i(?:'d| would) (?:have|need) to (?:check|look)|no idea)\b/i.test(answer.trim().replace(/’/g,"'"));
+}
+function lookup(turn, members=[]){
   if(!turn)return;
   const raw=turn.words.trim().replace(/’/g,"'");
   const address=/^(?:hey[ ,]+)?(?:daddy )?(?:eren|erin|aaron)\b[ ,:!.-]*/i;
@@ -26,7 +44,7 @@ function lookup(turn){
   const explicit=q.match(/^(?:(?:search|(?:check|browse) (?:the )?(?:internet|web|online|google))(?: (?:the )?(?:internet|web|online|google))?(?: for)?|look up|google|find online|web search|fact[- ]check)(?: for me)?[\s,:]+(.+)/i)
     ||q.match(/^look (.+?) up(?: for me| online)?[?.!]*$/i);
   const fresh=/^(?:who|what|where|when|how|is|are|did|does|has|have|which|tell me|give me)\b.*\b(?:latest|currently|current|today|yesterday|tonight|right now|this week|patch notes|weather|news|release date|recent|recently|online)\b/i;
-  if(!explicit && (!fresh.test(q) || /\b(?:you|your|me|my|we|our|us|i|veri|chat)\b/i.test(q)))return;
+  if(!explicit)return fresh.test(q) ? publicQuestion(turn,members) : undefined;
   const query=(explicit?.[1]||q).trim();
   if(query.length<3 || query.length>400 || /\b(?:password|api key|access token|my address|discord token)\b|@|https?:|[a-z0-9_-]{32,}/i.test(query))return {blocked:true};
   return {query};
@@ -50,4 +68,4 @@ async function search(query,signal){
   if(!links.length || !answer || answer.length>500)throw Error();
   return {answer,links};
 }
-module.exports={short,nameOf,lookup,search};
+module.exports={short,nameOf,lookup,search,publicQuestion,needsSearch};

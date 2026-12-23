@@ -42,3 +42,14 @@ test("one icebreaker per active guest and no repeat after rejoin",async()=>{
  assert.equal(spoken.length,3);assert.equal(new Set(spoken).size,3);
  assert(spoken.every(q=>q.startsWith("Test, ")));
 });
+test("uncertainty triggers public search without leaking context",()=>{
+ const {publicQuestion,needsSearch}=require("./conversation.cjs");
+ const host=words=>publicQuestion({isVeri:true,words});
+ assert.equal(host("Eren, do you know who composed Deemo?").query,"who composed Deemo?");
+ assert(needsSearch("SEARCH"));assert(needsSearch("SAY I'm not sure who composed that."));
+ assert(!needsSearch("SAY The capital is Paris."));
+ assert(!needsSearch("SKIP"));assert(!needsSearch("SEARCH rewrite this query"));
+ for(const q of ["Where does TestHandle live?","What was our meeting about?","What do you think?","Who was that?","What is my password?","What is the latest news? don't search"])assert(!host(q),q);
+ assert(!publicQuestion({words:"Who composed Deemo?"}));
+ assert(publicQuestion({words:"Eren, who composed Deemo?"}));
+});
