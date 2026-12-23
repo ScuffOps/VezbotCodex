@@ -32,7 +32,7 @@ test("one icebreaker per active guest and no repeat after rejoin",async()=>{
  const db={hangoutProfile:{findUnique:async()=>null},$executeRawUnsafe:async()=>{},$executeRaw:async(_,key)=>{if(topics.has(key))return 0;topics.add(key);return 1}};
  const module={exports:{}};
  const src=require("node:fs").readFileSync(require.resolve("./icebreakers.cjs"),"utf8");
- new Function("require","module",src)(id=>id==="@vezbot/database"?{prisma:db}:["node:crypto","./conversation.cjs"].includes(id)?require(id):{compose:async()=>generations.shift(),minute:60000,CallContext:class{quietUntil=0;due(){}}},module);
+ new Function("require","module",src)(id=>id==="@vezbot/database"?{prisma:db}:["node:crypto","./conversation.cjs","./followup.cjs"].includes(id)?require(id):{compose:async()=>generations.shift(),minute:60000,CallContext:class{quietUntil=0;due(){}}},module);
  const guest={id:"123",user:{username:"TestHandle"},voice:{}};
  const room={ch:{guild:{id:"g"},members:new Map([[guest.id,guest]])},player:{state:{status:"idle"}},pending:[],notes:{},feeds:new Map(),answer:async q=>spoken.push(q)};
  for(let i=0;i<4;i++){
@@ -40,6 +40,9 @@ test("one icebreaker per active guest and no repeat after rejoin",async()=>{
    inst.recent.set("123","games and music");inst.lastSpeaker.set("123",Date.now());inst.idleSince=1;
    for(let j=0;j<2;j++){inst.next=0;await inst.ask();}
  }
+ const {response}=require("./followup.cjs");
+ assert.equal(response(room,[{via:"voice",userId:"other",words:"Huh?"}]),undefined);
+ assert.equal(response(room,[{via:"voice",userId:"123",words:"Deemo."}]).question,spoken.at(-1));
  assert.equal(spoken.length,2);assert.equal(new Set(spoken).size,2);
  assert(spoken.every(q=>q.startsWith("Test, ")));
 });

@@ -25,8 +25,8 @@ class Partner {
     return { idea, effort:deep ? "medium":"low", prompt:[
       "Never announce modes. Judge arguments independently. Back a mod over Veri when warranted, explain why, challenge weak assumptions before costly work, admit uncertainty and correct yourself. No reflexive agreement or contrarianism. Respect topic changes and listen through unfinished pitches.",
       style,
-      "Only use SAY or CHAT for engaged conversation. Unsolicited suggestions and accountability check-ins require IDEA.",
-      idea ? "Rare exception to SKIP for a completed thought in a lull: return IDEA then one specific useful original suggestion, e.g. a clip angle, or a gentle follow-up on an actual prior commitment in context. Only when clearly valuable. Never interrupt, repeat, invent events or assume anyone clipped something. Otherwise SKIP." : "No unsolicited contributions."
+      "Use SAY for ordinary conversation with anyone, even without a direct invitation. Unsolicited suggestions and accountability check-ins require IDEA.",
+      idea ? "Rare exception to SKIP for a completed thought in a lull: return IDEA then one specific useful original suggestion, e.g. a clip angle, or a gentle follow-up on an actual prior commitment in context. Only when clearly valuable. Never interrupt, repeat, invent events or assume anyone clipped something. Otherwise SKIP." : "No unsolicited task suggestions or accountability check-ins."
     ].join(" ") };
   }
   delivered(now = Date.now()) { this.nextIdea = now + 480000; }

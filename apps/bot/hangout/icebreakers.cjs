@@ -132,6 +132,7 @@ class Icebreakers {
       const question=name+", "+parsed[2];
       this.previous=[...this.previous,parsed[1]].slice(-12);
       const spoken = await r.answer(question, true);
+      if(spoken && r.ch.members.has(guest.id))require("./followup.cjs").asked(r,question,guest.id);
       if (spoken && !r.closed && !r.paused && !r.notes.session && r.ch.members.has(guest.id) && profile)
         this.waiting = {id:guest.id, question, profile, until:Date.now()+45000};
     } finally {

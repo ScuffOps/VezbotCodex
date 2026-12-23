@@ -136,6 +136,7 @@ class Modes {
         }
         this.thread=[...this.thread,line].slice(-6);
         this.r.history.push({role:"assistant",content:line});
+        if(this.cohost && line.endsWith("?"))require("./followup.cjs").asked(this.r,line);
       }
       if(gen===this.generation && this.once) this.stop();
     } finally { this.busy=false; this.speaking=false; }
@@ -145,7 +146,7 @@ class Modes {
     if(turn?.isVeri && !this.r.notes.session)this.producer.observe(turn.words,now);
     if(this.live){
       plan.idea=false;
-      plan.prompt+=" LIVE broadcast. Keep replies brief, stream-friendly and only when addressed. Never reveal private memories or claim to see Twitch chat. No unsolicited contributions. When Veri asks for a debrief, summarize real recent moments, remaining decisions and highlight opportunities. Never invent clip captures.";
+      plan.prompt+=" LIVE broadcast. Join open conversation with anyone without waiting to be addressed. Keep replies brief and stream-friendly. Never reveal private memories or claim to see Twitch chat. Leave room for gameplay. When Veri asks for a debrief, summarize real recent moments, remaining decisions and highlight opportunities. Never invent clip captures.";
     }
     if(!this.prep) return;
     const w=turn?.isVeri ? turn.words : "";
