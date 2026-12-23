@@ -221,6 +221,14 @@ class Room {
       return;
     }
     if (via === "voice" && this.notes.voice(id, words)) return;
+    if (via === "voice" && id===env.HANGOUT_VERI_ID && !this.notes.session) {
+      const reminders=require("./reminders.cjs");
+      const request=reminders.parse(words);
+      if(request){
+        void reminders.save(this,id,request).catch(()=>this.fault("reminder","confirmation unavailable"));
+        return;
+      }
+    }
     if (via === "voice" && this.modes.command(id,words)) return;
     if (this.modes.live && id===env.HANGOUT_VERI_ID && !this.notes.session && /\bclip (that|it)|mark that moment/i.test(words)) this.modes.producer.mark("Veri flagged a moment");
     const section=linkRequest(words,null)?.links?.[0]==="https://modboard.ing/" ? null : hq.intent(words);
