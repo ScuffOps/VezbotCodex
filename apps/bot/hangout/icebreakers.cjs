@@ -138,15 +138,23 @@ class Icebreakers {
       this.loading = false;
     }
   }
+  follow(profile,question){
+    if(!profile || this.waiting || this.room.closed || this.room.paused)return;
+    this.waiting={id:profile.userId,question,profile,until:Date.now()+45000};
+  }
   receive(id,words) {
     this.idleSince = Date.now();
     this.lastSpeaker.set(id, this.idleSince);
     if(!this.room.notes.session && !this.room.modes?.live && !this.room.modes?.prep)this.recent.set(id,words.slice(0,350));
     this.context.observe(id, words, this.idleSince);
     const item = this.waiting;
-    if (!item || item.id !== id) return;
+    if(!item)return;
+    if(this.room.notes.session || this.room.modes?.live || this.idleSince>item.until || item.id!==id){
+      this.waiting=null;
+      return;
+    }
     this.waiting = null;
-    if (this.idleSince >= this.context.quietUntil && Date.now() <= item.until)
+    if (this.idleSince >= this.context.quietUntil && Date.now() <= item.until && !/^(?:hey )?(?:eren|erin|aaron)\b|\?$|\b(?:forget|do not remember|don.t save)\b/i.test(words.trim()))
       void remember(item.profile,item.question,words,this.room.selection.model).catch(() => {});
   }
 }
