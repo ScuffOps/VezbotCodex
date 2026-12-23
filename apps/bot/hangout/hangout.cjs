@@ -42,10 +42,22 @@ function stereo(pcm) {
   return b;
 }
 const { Diagnostics, eventReason, conversationRequest } = require("./diagnostics.cjs");
+const { Notes } = require("./notes.cjs");
+data.addSubcommandGroup(group => {
+  group.setName("notes").setDescription("Private meeting recap for Veri");
+  for (const [action, description] of Object.entries({
+    start: "Request notes and opt in as Veri",
+    stop: "Finish and send the recap to a private thread",
+    consent: "Include my speech in this AI recap",
+    decline: "Withdraw and discard this meeting’s notes",
+  })) group.addSubcommand(sub => sub.setName(action).setDescription(description));
+  return group;
+});
 class Room {
-  constructor(channel, connection) {
+  constructor(channel, connection, speakerId = channel.client.user.id) {
     this.diagnostics = new Diagnostics();
     this.ch = channel;
+    this.notes = new Notes(this);
     this.conn = connection;
     this.player = V.createAudioPlayer();
     this.player.on("error", () => this.fault("playback"));
@@ -62,6 +74,7 @@ class Room {
     this.message = (m) => {
       if (
         m.channelId === channel.id &&
+        !this.notes.session &&
         !m.author.bot &&
         !m.webhookId &&
         channel.members.has(m.author.id) &&
@@ -72,8 +85,10 @@ class Room {
     };
     this.change = (a, b) => {
       if (a.guild.id !== channel.guild.id) return;
-      if (b.id === channel.client.user.id && b.channelId !== channel.id)
+      if (b.id === speakerId && b.channelId !== channel.id)
         return this.close();
+      if (a.channelId !== b.channelId && [a.channelId, b.channelId].includes(channel.id))
+        this.notes.sync();
       if (a.channelId === channel.id && b.channelId !== channel.id) {
         this.feeds.get(b.id)?.stop();
         if (!channel.members.some((m) => !m.user.bot)) this.close();
@@ -105,6 +120,7 @@ class Room {
   add(id, via, words) {
     if (this.closed || this.paused || !words.trim()) return;
     this.interrupt();
+    if (via === "voice" && this.notes.voice(id, words)) return;
     this.pending.push({
       speaker: this.ch.members.get(id)?.displayName || "Guest",
       via,
@@ -269,15 +285,18 @@ class Room {
       }, 280);
     });
   }
-  async answer() {
-    if (!this.pending.length || this.closed || this.paused) return;
+  announce(text) {
+    if (!this.textOnly) return this.answer(text).catch(() => this.fault("Eren voice", "transport"));
+  }
+  async answer(announcement) {
+    if ((!announcement && !this.pending.length) || this.closed || this.paused) return;
     this.interrupt();
     const n = this.epoch,
       ctrl = (this.abort = new AbortController()),
       signal = ctrl.signal;
     const batch = this.pending.splice(0),
       chat = this.textOnly || batch.at(-1).via === "chat";
-    this.history.push({ role: "user", content: JSON.stringify(batch) });
+    if (!announcement) this.history.push({ role: "user", content: JSON.stringify(batch) });
     this.history = this.history.slice(-18);
     const timeout = setTimeout(() => {
       ctrl.abort();
@@ -351,6 +370,7 @@ class Room {
           });
     };
     try {
+      if (announcement) return await say(announcement);
       const r = await conversationRequest({
         method: "POST",
         signal,
@@ -436,6 +456,10 @@ class Room {
   }
   pause() {
     this.paused = true;
+    if (this.notes.session) {
+      this.notes.reset();
+      void this.notes.notice("Listening ended. Unfinished notes discarded.");
+    }
     this.diagnostics.clear();
     this.hush();
     this.history = [];
