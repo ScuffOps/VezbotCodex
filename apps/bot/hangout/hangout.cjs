@@ -11,6 +11,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { PassThrough, Readable } = require("node:stream");
 const env = process.env,
   rooms = new Map();
+const {linkRequest}=require("./links.cjs");
 const hq=require("./modboarding.cjs");
 void hq.probe();
 const voice = "pybPqcUemscJkeWQzQIQ";
@@ -132,6 +133,7 @@ class Room {
     this.conn.subscribe(this.player);
     this.feeds = new Map();
     this.history = [];
+    this.lastSources=null;
     this.personality = new (require("./personality.cjs").Personality)();
     this.pending = [];
     this.social = new Icebreakers(this);
@@ -220,7 +222,7 @@ class Room {
     if (via === "voice" && this.notes.voice(id, words)) return;
     if (via === "voice" && this.modes.command(id,words)) return;
     if (this.modes.live && id===env.HANGOUT_VERI_ID && !this.notes.session && /\bclip (that|it)|mark that moment/i.test(words)) this.modes.producer.mark("Veri flagged a moment");
-    const section=hq.intent(words);
+    const section=linkRequest(words,null)?.links?.[0]==="https://modboard.ing/" ? null : hq.intent(words);
     if(section){
       this.pending.push({userId:id,via,words:words.slice(0,400),section});
       this.pending=this.pending.slice(-16);
@@ -415,7 +417,8 @@ class Room {
     if (!brief && !announcement) this.history.push({ role: "user", content: JSON.stringify(batch) });
     this.history = this.history.slice(-18);
     const eligible = !brief && !announcement && !this.notes.session;
-    const request = eligible && lookup(batch.at(-1),this.ch.members.values());
+    const link=eligible && linkRequest(batch.at(-1)?.words||"",this.lastSources);
+    const request = link || eligible && lookup(batch.at(-1),this.ch.members.values());
     const fallback = eligible && !request && publicQuestion(batch.at(-1),this.ch.members.values());
     const timeout = setTimeout(() => {
       ctrl.abort();
@@ -528,7 +531,9 @@ class Room {
         const caller=turns.at(-1).userId;
         const now=Date.now();
         let message,links=[];
-        if(request.blocked)message="Give me a short public search topic without private details.";
+        if(link?.clarify)message="Which public page did you mean?";
+        else if(link?.links){links=link.links;message="Here you go.";}
+        else if(request.blocked)message="Give me a short public search topic without private details.";
         else if(now<(this.nextSearch||0))message="Give me a few seconds between searches.";
         else {
           this.nextSearch=now+8000;
@@ -540,10 +545,15 @@ class Room {
           }catch{message="I couldn't verify that search right now. Try again in a moment.";}
         }
         if(!live() || this.notes.session || !this.ch.members.has(caller))return;
+        if(links.length)this.lastSources={at:Date.now(),links};
         if(chat || links.length){
           const sources=links.map(u=>"<"+u+">").join("\n");
           const sent=await this.ch.send({content:[message,sources].filter(Boolean).join("\n"),allowedMentions:{parse:[]}}).then(()=>true,()=>false);
-          if(!sent && chat){this.fault("side chat","failed");return;}
+          if(!sent){
+            this.fault("side chat","failed");
+            if(chat)return;
+            message=link?"I couldn't post in the call chat. Check my channel permissions.":message+" I couldn't post the sources.";
+          }else if(link && links.length)message="Dropped it in the call chat.";
         }
         if(!live() || this.notes.session)return;
         if(!chat){phase="Eren voice";await say(message);}
@@ -693,6 +703,7 @@ class Room {
     this.social.recent.clear();
     this.hush();
     this.history = [];
+    this.lastSources=null;
     this.personality = new (require("./personality.cjs").Personality)();
   }
   close(reason = "session ended") {
