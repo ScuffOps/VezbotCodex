@@ -13,7 +13,8 @@ class Partner {
     else if (/\b(?:overwhelmed|can't cope|too much for me)\b/i.test(words)) set("support",90000);
     else if (/\b(?:back to (?:the )?(?:game|banter)|casual mode|manager mode off|moving on|anyway(?:s)?|change of subject)\b/i.test(words) && !/anyways?,? (?:should|how|what)/i.test(words)) set("casual",0);
     else if (planning.test(words) && (this.mode !== "vent" || /advice|help me|manager mode|brainstorm/i.test(words))) set("manager",75000);
-    const deep = this.mode === "manager";
+    const deep = this.mode === "manager" || (this.mode==="casual" &&
+      (/\b(?:tradeoffs?|compare|weigh up|debug|diagnose|walk me through|why would|think (?:it |this )?through|risks?|what if)\b/i.test(words) || words.length>240 && words.includes("?")));
     const idea = allowed && now >= this.nextIdea && !["vent","support"].includes(this.mode);
     const style = {
       vent:"Listen. Acknowledge briefly if addressed. No solutions or jokes.",

@@ -162,6 +162,7 @@ class Room {
           if (["1215285062598262814","1327703142816813108"].includes(channel.id)) return this.close("host left");
         }
         if (this.social.waiting?.id === b.id) this.social.waiting = null;
+        this.social.recent.delete(b.id);
         this.feeds.get(b.id)?.stop();
         if (!channel.members.some((m) => !m.user.bot)) this.close("empty");
       }
@@ -667,6 +668,7 @@ class Room {
     this.diagnostics.clear();
     this.social.context.counts.clear();
     this.social.lastSpeaker.clear();
+    this.social.recent.clear();
     this.hush();
     this.history = [];
     this.personality = new (require("./personality.cjs").Personality)();
