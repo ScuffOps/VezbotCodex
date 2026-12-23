@@ -10,9 +10,11 @@ function intent(words){
  if(/\b(?:prep|ready|checklist|left|remaining|pre.stream)\b/.test(q))return "prep";
  return "help";
 }
-function privateRoom(room,caller){
- return caller===process.env.HANGOUT_VERI_ID && room.modes.prep && !room.notes.session && !room.textOnly &&
-   room.ch.members.has(caller) && [...room.ch.members.keys()].every(id=>[caller,room.hqSpeaker,room.ch.client.user.id].includes(id));
+function canRead(room,caller){
+ const trusted=(m,id)=>id===process.env.HANGOUT_VERI_ID || id===room.hqSpeaker || id===room.ch.client.user.id ||
+   m.permissions?.has("ModerateMembers") || m.permissions?.has("ManageGuild");
+ return room.modes.prep && !room.notes.session && !room.textOnly && room.ch.members.has(caller) &&
+   [...room.ch.members].every(([id,m])=>trusted(m,id));
 }
 const clean=s=>short(String(s??"").replace(/https?:\S+|\S+@\S+|[^\p{L}\p{N} !:.'_-]/gu," ").trim().slice(0,72));
 async function read(section,signal){
@@ -51,4 +53,4 @@ async function probe(){
   catch{console.warn("HQ read check",section,"unavailable");}
  }
 }
-module.exports={read,intent,privateRoom,describe,probe};
+module.exports={read,intent,canRead,describe,probe};

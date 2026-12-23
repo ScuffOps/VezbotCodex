@@ -118,6 +118,27 @@ export function startControlApiServer(client: BotClient) {
         writeJson(res,202,{}); return;
       }
 
+      if (url.pathname === "/api/eren/miu" && (req.method === "GET" || req.method === "POST")) {
+        const key = process.env["EREN_CHAT_KEY"];
+        if (!key || req.headers["x-eren-key"] !== key) {
+          writeJson(res,401,{}); return;
+        }
+        const miu = require("../../hangout/miu.cjs");
+        const room = require("../../hangout/hangout.cjs").rooms.get("1091629618307551282");
+        const active = miu.ready(room);
+        if (req.method === "GET" || !active) {
+          req.resume();writeJson(res,200,{active});return;
+        }
+        let raw = "";
+        req.setEncoding("utf8");
+        for await (const chunk of req) {
+          raw += chunk;
+          if(raw.length>650000){writeJson(res,413,{});return;}
+        }
+        try { writeJson(res,miu.accept(room,raw)?200:400,{}); }
+        catch { writeJson(res,400,{}); }
+        return;
+      }
       if (url.pathname === "/api/eren/chat" && req.method === "POST") {
         const key = process.env["EREN_CHAT_KEY"];
         if (!key || req.headers["x-eren-key"] !== key) {
