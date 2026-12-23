@@ -223,7 +223,7 @@ class Room {
     if (via === "voice" && this.notes.voice(id, words)) return;
     if (via === "voice" && id===env.HANGOUT_VERI_ID && !this.notes.session) {
       const reminders=require("./reminders.cjs");
-      const request=reminders.parse(words);
+      const request=reminders.control(words,this)||reminders.parse(words);
       if(request){
         void reminders.save(this,id,request).catch(()=>this.fault("reminder","confirmation unavailable"));
         return;

@@ -25,6 +25,7 @@ export function startScheduler(client: Client): () => void {
             require("../../hangout/reminders.cjs").announce(reminder, require("../../hangout/hangout.cjs").rooms)
           ).catch(() => log.warn("Voice reminder unavailable"));
         }
+        const voiceRequest = /^(vc1|dm1)_/.test(reminder.id);
         try {
           const payload = { content: `Reminder for <@${reminder.userId}>\n${reminder.message}`, allowedMentions: { parse: [] as [], users: [reminder.userId] }, nonce: reminder.id, enforceNonce: true };
           if (reminder.channelId) {
@@ -36,12 +37,17 @@ export function startScheduler(client: Client): () => void {
             await channel.send(payload);
           } else {
             const user = await client.users.fetch(reminder.userId);
+            if (voiceRequest && !await prisma.reminder.findUnique({ where: { id: reminder.id }, select: { id: true } })) continue;
             await user.send(payload);
           }
-          await prisma.reminder.update({ where: { id: reminder.id }, data: { sent: true, claimedAt: null, lastError: null } });
+          const result = { where: { id: reminder.id }, data: { sent: true, claimedAt: null, lastError: null } };
+          if (voiceRequest) await prisma.reminder.updateMany(result);
+          else await prisma.reminder.update(result);
           log.info({ reminderId: reminder.id }, "Reminder delivered");
         } catch {
-          await prisma.reminder.update({ where: { id: reminder.id }, data: { lastError: "Delivery failed. Check channel permissions, membership, or DM availability." } });
+          const result = { where: { id: reminder.id }, data: { lastError: "Delivery failed. Check channel permissions, membership, or DM availability." } };
+          if (voiceRequest) await prisma.reminder.updateMany(result);
+          else await prisma.reminder.update(result);
           log.warn({ reminderId: reminder.id }, "Reminder delivery failed; retry is delayed five minutes (maximum five attempts)");
         }
       }

@@ -54,13 +54,66 @@ function parse(words,now=Date.now()){
   if(/\b(?:in|at) \d|\d:\d|\d(?:am|pm)\b/i.test(message) || !message || message.length>500 || /\b(?:today|tomorrow|and \d+ (?:hours?|minutes?)|and a half|pm)\b/i.test(message))return {error:hint};
   return {message,remindAt:new Date(at),timezone,privateOnly};
 }
+const stopped=new Set();
+const freshId=privateOnly=>(privateOnly?"dm1_":"vc1_")+require("node:crypto").randomBytes(15).toString("base64url");
+function control(words,room,now=Date.now()){
+  const q=words.trim().toLowerCase().replace(/^(?:hey[ ,]+)?(?:(?:daddy )?(?:eren|erin|aaron)[ ,.!]+)?(?:(?:can|could|would) you )?(?:please )?/,"").replace(/(?:[, ]+please)?[.!?]*$/,"");
+  const heard=room.heardReminder;
+  const recent=heard && now-heard.at<120000 ? heard.id : null;
+  const give=q.match(/^give me (.+?) more (minutes?|mins?|hours?)$/);
+  const snooze=q.match(/^snooze(?: (?:it|that|this|(?:my |the |that |this )?reminder))?(?: for)? (.+?) (minutes?|mins?|hours?)$/);
+  if(give || snooze){
+    if(give && !recent)return;
+    const [,n,u]=give||snooze;
+    const minutes=number(n)* (u.startsWith("hour")?60:1);
+    if(!/^(?:\d+|[a-z]+|(?:twenty|thirty|forty|fifty)[ -][a-z]+)$/.test(n) || !(minutes>=1 && minutes<=1440))
+      return {error:"How long? Say snooze for five minutes, for example."};
+    if(!recent)return {error:"I haven't read a reminder in the last two minutes."};
+    return {action:"snooze",target:recent,minutes};
+  }
+  const cancel=q.match(/^(?:cancel|delete|dismiss) (?:(?:my|the|that|this) )?(?:(.+?) )?reminder(?: (?:to|for|about) (.+))?$/);
+  if(cancel){
+    const topic=cancel[1]||cancel[2];
+    if(topic && /^(?:all|every|any)$/.test(topic))return {error:"Name one reminder to cancel."};
+    return {action:"cancel",topic,target:topic?null:recent};
+  }
+}
+async function change(room,id,cmd,db,now=Date.now()){
+  if(id!==process.env.HANGOUT_VERI_ID)return;
+  const scope={userId:id,channelId:null,guildId:null};
+  let target=cmd.target;
+  if(!target){
+    if(cmd.action!=="cancel")return "No recent reminder.";
+    const candidates=await db.findMany({where:{...scope,sent:false,OR:[{id:{startsWith:"vc1_"}},{id:{startsWith:"dm1_"}}]},select:{id:true,message:true}});
+    const clean=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+    const topic=clean(cmd.topic||"");
+    const matches=candidates.filter(x=>!cmd.topic || (topic && (" "+clean(x.message)+" ").includes(" "+topic+" ")));
+    if(!matches.length)return "I couldn't find a matching pending voice reminder.";
+    if(matches.length!==1)return "More than one matches. Say cancel my reminder to, then the task.";
+    target=matches[0].id;
+  }
+  if(!/^(?:vc1|dm1)_[\w-]{20}$/.test(target))return "No matching voice reminder.";
+  const where={...scope,id:target,...(cmd.target?{}:{sent:false})};
+  const snooze=cmd.action==="snooze";
+  // Rotate the ID for a new Discord nonce and to invalidate stale scheduler claims.
+  const result=snooze?await db.updateMany({where,data:{id:freshId(target.startsWith("dm1_")),remindAt:new Date(now+cmd.minutes*60000),sent:false,attempts:0,claimedAt:null,lastError:null}}):
+    await db.deleteMany({where});
+  if(!result.count)return "That reminder is no longer pending.";
+  stopped.add(target);
+  setTimeout(()=>stopped.delete(target),180000).unref();
+  if(room.heardReminder?.id===target)room.heardReminder=null;
+  return snooze?"Snoozed for "+cmd.minutes+(cmd.minutes===1?" minute.":" minutes."):"Reminder cancelled.";
+}
 async function save(room,id,request){
   let reply=request.error;
-  if(!reply){
+  if(request.action){
+    try{reply=await change(room,id,request,require("@vezbot/database").prisma.reminder);}
+    catch{reply="I couldn’t change that reminder. Try again.";}
+  }else if(!reply){
     try{
       const {privateOnly,...data}=request;
       // Distinguish voice requests from existing DM reminders without changing the schema.
-      const voiceId=privateOnly?{}:{id:"vc1_"+require("node:crypto").randomBytes(15).toString("base64url")};
+      const voiceId={id:freshId(privateOnly)};
       await require("@vezbot/database").prisma.reminder.create({data:{userId:id,...data,...voiceId}});
       const display=request.remindAt.toLocaleString("en-US",{timeZone:timezone,weekday:"long",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
       reply=(privateOnly?"DM only, ":"I’ll DM you and say it if we’re in voice, ")+display+" Pacific.";
@@ -80,7 +133,7 @@ async function save(room,id,request){
 async function announce(item,rooms,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
   if(item.userId!==process.env.HANGOUT_VERI_ID || item.channelId || item.attempts ||
      !/^vc1_[\w-]{20}$/.test(item.id) || Date.now()-item.remindAt>120000)return;
-  const active=r=>!r.closed && !r.paused && !r.textOnly && !r.notes.session && r.ch.members.has(item.userId);
+  const active=r=>!stopped.has(item.id) && !r.closed && !r.paused && !r.textOnly && !r.notes.session && r.ch.members.has(item.userId);
   const room=[...rooms.values()].find(active);
   if(!room)return;
   const eligible=()=>active(room) && Date.now()>=room.social.context.quietUntil &&
@@ -90,9 +143,10 @@ async function announce(item,rooms,wait=ms=>new Promise(resolve=>setTimeout(reso
       const idle=room.social.idleSince;
       const played=await room.answer("Veri, quick reminder. "+item.message,false,
         ()=>eligible() && idle===room.social.idleSince);
+      if(played && active(room))room.heardReminder={id:item.id,at:Date.now()};
       if(played || !active(room) || idle===room.social.idleSince)return;
     }
     await wait(1000);
   }
 }
-module.exports={parse,save,announce};
+module.exports={parse,save,announce,control,change};
