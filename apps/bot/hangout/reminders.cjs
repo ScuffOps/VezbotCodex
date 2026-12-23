@@ -60,13 +60,25 @@ function control(words,room,now=Date.now()){
   const q=words.trim().toLowerCase().replace(/^(?:hey[ ,]+)?(?:(?:daddy )?(?:eren|erin|aaron)[ ,.!]+)?(?:(?:can|could|would) you )?(?:please )?/,"").replace(/(?:[, ]+please)?[.!?]*$/,"");
   const heard=room.heardReminder;
   const recent=heard && now-heard.at<120000 ? heard.id : null;
-  const give=q.match(/^give me (.+?) more (minutes?|mins?|hours?)$/);
-  const snooze=q.match(/^snooze(?: (?:it|that|this|(?:my |the |that |this )?reminder))?(?: for)? (.+?) (minutes?|mins?|hours?)$/);
-  if(give || snooze){
-    if(give && !recent)return;
-    const [,n,u]=give||snooze;
-    const minutes=number(n)* (u.startsWith("hour")?60:1);
-    if(!/^(?:\d+|[a-z]+|(?:twenty|thirty|forty|fifty)[ -][a-z]+)$/.test(n) || !(minutes>=1 && minutes<=1440))
+  const give=q.match(/^(?:just )?(?:give me|i need|can i (?:get|have)) (.+)$/);
+  const again=q.match(/^(?:remind me(?: (?:again|about (?:it|that)(?: again)?))?|(?:ping|nudge) me(?: again)?) in (.+)$/);
+  const snooze=q.match(/^snooze(?: (?:it|that|this|(?:my |the |that |this )?reminder))?(?: for)? (.+)$/);
+  if(give || again || snooze){
+    const raw=(give||again||snooze)[1];
+    const delay=raw.replace(/^another (?=hour$|minute$)/,"one ").replace(/^another /,"")
+      .replace(/ more (minutes?|mins?|hours?|hrs?)$/," $1");
+    const amount=delay.match(/^(\d+|[a-z]+|(?:twenty|thirty|forty|fifty)[ -][a-z]+) (minutes?|mins?|hours?|hrs?)$/);
+    let minutes;
+    if(/^(?:a (?:little )?bit|a little while)$/.test(delay))minutes=10;
+    else if(/^a few (?:minutes|mins)$/.test(delay))minutes=5;
+    else if(/^a couple (?:of )?(?:minutes|mins)$/.test(delay))minutes=2;
+    else if(/^(?:half an hour|a half hour|half hour)$/.test(delay))minutes=30;
+    else if(/^(?:a )?quarter (?:of )?an hour$/.test(delay))minutes=15;
+    else if(amount)minutes=number(amount[1])*(amount[2].startsWith("h")?60:1);
+    // Leave ordinary conversation and new reminders with a task to the normal path.
+    if(give && (!recent || (raw===delay && !/^a (?:few|couple) /.test(raw))))return;
+    if(minutes===undefined && !snooze)return;
+    if(!(minutes>=1 && minutes<=1440))
       return {error:"How long? Say snooze for five minutes, for example."};
     if(!recent)return {error:"I haven't read a reminder in the last two minutes."};
     return {action:"snooze",target:recent,minutes};

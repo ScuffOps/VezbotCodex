@@ -58,3 +58,19 @@ test("cancel by task, disambiguate, and suppress queued speech",async()=>{
  });
  assert.equal(deleted.where.id,a.id);assert.equal(deleted.where.userId,"host");
 });
+
+test("natural snoozes use the last spoken reminder only",()=>{
+ const r=room(),now=Date.now();
+ r.heardReminder={id:item.id,at:now};
+ for(const [phrase,minutes] of [
+   ["Eren, give me another hour.",60],["Remind me again in a bit",10],
+   ["could you remind me about that in a little bit please?",10],
+   ["give me another half hour",30],["Can I have another fifteen minutes?",15],
+   ["snooze it for a couple of minutes",2],["ping me again in a few minutes",5],
+   ["remind me in 10 minutes",10],["give me 5 more minutes",5]
+ ])assert.deepEqual(control(phrase,r,now),{action:"snooze",target:item.id,minutes},phrase);
+ for(const phrase of ["give me another hour of footage","I need an hour","remind me in ten minutes to call Rex","don't give me another hour"])
+   assert.equal(control(phrase,r,now),undefined);
+ assert.equal(control("give me another hour",r,now+120000),undefined);
+ assert.ok(control("remind me again in a bit",r,now+120000).error);
+});
