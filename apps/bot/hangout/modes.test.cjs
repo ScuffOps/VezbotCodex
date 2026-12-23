@@ -28,3 +28,35 @@ test("prep goals and breaks",()=>{
  m.adapt({},[{words:"casual mode",isVeri:true}]);assert(m.casual);
  m.reset();assert(!m.goal);
 });
+test("callbacks wait twenty minutes for the original speaker",()=>{
+ const p=new (require("./personality.cjs").Personality)();
+ p.hear("a","Eren you're washed",0);
+ const reply=(userId,t)=>p.direction([{userId,words:"hey"}],{quietUntil:0},t);
+ assert(!reply("a",100).includes("washed"));
+ assert(!reply("b",1200000).includes("washed"));
+ assert(reply("a",1200000).includes("washed"));
+ assert(!reply("a",1200010).includes("washed"));
+});
+test("game reactions require LIVE, host, cue and quiet",async()=>{
+ const m=create(LIVE),v=m.vision;
+ assert(!v.ready());assert(!m.command("someone","Eren eyes on"));
+ assert(m.command("host","Eren watch my game"));assert(v.ready());
+ m.r.notes.session={};assert(!v.ready());delete m.r.notes.session;
+ m.r.pending.push(1);assert(!v.ready());m.r.pending=[];
+ await v.frame("mock");assert.equal(v.state,"reaction played");assert(!v.ready());
+ m.command("host","Eren eyes off");assert(!v.enabled);
+ assert(!create(PREP).command("host","Eren eyes on"));
+});
+test("new and legacy Twitch payloads and producer state",()=>{
+ const p=create(PREP).producer;
+ assert.equal(p.chat("EREN2|1|0|Deemo\nHow are you?").priority,5);
+ assert.equal(p.game,"Deemo");
+ assert.equal(p.chat("Hello").priority,0);
+ assert.equal(p.chat("press X"),undefined);
+ for(const x of ["LMAO","lol","clip that"])p.chat(x);
+ assert.equal(p.marks.length,1);
+ p.observe("real quick",5000);p.observe("I'm back",65000);
+ assert.equal(p.duration,60);
+ p.observe("OBS ready");p.observe("park this idea: cat cafe");
+ assert(!p.data().unchecked.includes("OBS"));assert.deepEqual(p.ideas,["cat cafe"]);
+});

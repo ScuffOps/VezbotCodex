@@ -74,6 +74,31 @@ export function startControlApiServer(client: BotClient) {
         return;
       }
 
+      if (url.pathname === "/api/eren/vision" && (req.method === "POST" || req.method === "GET")) {
+        const key = process.env["EREN_CHAT_KEY"];
+        if (!key || req.headers["x-eren-key"] !== key) {
+          writeJson(res,401,{}); return;
+        }
+        res.setHeader("Cache-Control","no-store");
+        const { rooms } = require("../../hangout/hangout.cjs");
+        const vision = rooms.get("1091629618307551282")?.modes?.vision;
+        const ready = !!vision?.ready();
+        if (!ready || req.method === "GET") {
+          req.resume(); writeJson(res,200,{ready}); return;
+        }
+        let raw = "";
+        req.setEncoding("ascii");
+        for await (const chunk of req) {
+          raw += chunk;
+          if (raw.length > 240000) { writeJson(res,413,{}); return; }
+        }
+        if (!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(raw)) {
+          writeJson(res,400,{}); return;
+        }
+        void vision.frame(raw).catch(() => {});
+        writeJson(res,202,{}); return;
+      }
+
       if (url.pathname === "/api/eren/chat" && req.method === "POST") {
         const key = process.env["EREN_CHAT_KEY"];
         if (!key || req.headers["x-eren-key"] !== key) {

@@ -23,6 +23,8 @@ async function execute(i) {
     return reply(r ? r.notes.control(i.user.id, sub) : "No active session.");
   if (sub === "stats") {
     if (!r) return reply("No active session.");
+    if (r.modes.live && [process.env.HANGOUT_VERI_ID,"489297994110468096"].includes(i.user.id))
+      return reply(("ScuffCast • UTC clip candidates (this call)\n"+r.modes.producer.report()).slice(0,1900));
     const counts = [...r.social.context.counts].map(([phrase, count]) => phrase + " × " + count);
     return reply(["Veri’s petty statistics · this call", ...(counts.length ? counts : ["No qualifying phrases yet."])].join("\n"));
   }
@@ -51,7 +53,7 @@ async function execute(i) {
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary() +
-            (r.modes.live ? "\nLIVE • "+(r.modes.reading ? (r.modes.cohost ? "co-host" : "reader") + (r.modes.last>=r.modes.since ? " • feed received" : " • waiting for feed") : "chat off") :
+            (r.modes.live ? "\nLIVE • "+(r.modes.reading ? (r.modes.cohost ? "co-host" : "reader") + (r.modes.last>=r.modes.since ? " • feed received" : " • waiting for feed") : "chat off") + " • eyes " + r.modes.vision.state :
               r.modes.prep ? "\nScuffPrep • "+(r.modes.casual?"casual":"manager") : "")
           : "offline"),
     );
