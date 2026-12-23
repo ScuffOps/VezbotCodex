@@ -54,3 +54,15 @@ test("uncertainty triggers public search without leaking context",()=>{
  assert(!publicQuestion({words:"Who composed Deemo?"}));
  assert(publicQuestion({words:"Eren, who composed Deemo?"}));
 });
+test("live search capability, conversational requests, and followups",()=>{
+ const {searchCue,needsSearch}=require("./conversation.cjs");
+ const t=words=>({isVeri:true,words});
+ assert.equal(searchCue(t("Eren, do you have a live search tool?")),"capability");
+ assert.equal(searchCue(t("can you check that?")),"retry");
+ assert.equal(searchCue(t("Can you search the web for twitch news?")),undefined);
+ assert.equal(lookup(t("Eren, any idea when Deemo comes out?")).query,"when Deemo comes out?");
+ assert(lookup(t("So, do you know the latest patch notes?"))||lookup(t("So, do you know what the latest patch notes are?")));
+ assert(lookup(t("Do a live web search for OBS updates")));
+ assert(needsSearch("SAY I don't have a live search tool."));
+ assert(!lookup(t("any idea what my password is?")));
+});

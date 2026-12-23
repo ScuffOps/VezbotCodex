@@ -50,6 +50,7 @@ async function execute(i) {
             " • " +
             (r.textOnly ? "chat" : "voice + chat") +
             " • " + r.selection.model + "\nJoin test: " + r.selection.report +
+            "\nWeb search • "+(r.webStatus||require("./conversation.cjs").health.state) +
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary() +

@@ -47,7 +47,7 @@ function streamReply(text) {
   return short(clean);
 }
 
-const {short,nameOf,lookup,search,publicQuestion,needsSearch}=require("./conversation.cjs");
+const {searchCue,searchDenial,health,failure,short,nameOf,lookup,search,publicQuestion,needsSearch}=require("./conversation.cjs");
 const { Icebreakers, profiles } = require("./icebreakers.cjs");
 const data = new SlashCommandBuilder()
   .setName("hangout")
@@ -134,7 +134,7 @@ class Room {
     this.conn.subscribe(this.player);
     this.feeds = new Map();
     this.history = [];
-    this.lastSources=null;
+    this.lastSources=null;this.publicTopic=null;
     this.personality = new (require("./personality.cjs").Personality)();
     this.pending = [];
     this.social = new Icebreakers(this);
@@ -419,8 +419,12 @@ class Room {
     this.history = this.history.slice(-18);
     const eligible = !brief && !announcement && !this.notes.session;
     const link=eligible && linkRequest(batch.at(-1)?.words||"",this.lastSources);
-    const request = link || eligible && lookup(batch.at(-1),this.ch.members.values());
+    const cue=eligible && searchCue(batch.at(-1));
+    const prev=this.publicTopic;
+    const retry=cue==="retry" && prev && prev.id===turns.at(-1).userId && Date.now()-prev.at<90000;
+    const request=link || (cue==="capability"?{capability:true}:cue==="retry"?(retry?prev.topic:{missing:true}):eligible && lookup(batch.at(-1),this.ch.members.values()));
     const fallback = eligible && !request && publicQuestion(batch.at(-1),this.ch.members.values());
+    if(eligible && !cue && !link)this.publicTopic=fallback?{topic:fallback,at:Date.now(),id:turns.at(-1).userId}:null;
     const timeout = setTimeout(() => {
       ctrl.abort();
       if (n === this.epoch) {
@@ -532,7 +536,9 @@ class Room {
         const caller=turns.at(-1).userId;
         const now=Date.now();
         let message,links=[];
-        if(link?.clarify)message="Which public page did you mean?";
+        if(request.capability)message="I can search the live web for public facts and put sources in the call chat.";
+        else if(request.missing)message="What topic should I look up?";
+        else if(link?.clarify)message="Which public page did you mean?";
         else if(link?.links){links=link.links;message="Here you go.";}
         else if(request.blocked)message="Give me a short public search topic without private details.";
         else if(now<(this.nextSearch||0))message="Give me a few seconds between searches.";
@@ -543,7 +549,8 @@ class Room {
             message=streamReply(found.answer);
             if(!message)throw Error();
             links=found.links;
-          }catch{message="I couldn't verify that search right now. Try again in a moment.";}
+            health.state="verified";this.webStatus="verified with sources";
+          }catch(e){this.webStatus=failure(e);message="I couldn't verify that search right now. Try again in a moment.";}
         }
         if(!live() || this.notes.session || !this.ch.members.has(caller))return;
         if(links.length)this.lastSources={at:Date.now(),links};
@@ -633,6 +640,7 @@ class Room {
       }
       if (!live()) return;
       if(fallback && needsSearch(answer))return await runLookup(fallback);
+      if(eligible && searchDenial(answer))return await runLookup({missing:true});
       const match = answer.trim().match(/^(SAY|CHAT|IDEA|FOCUS)\s+([\s\S]+)$/);
       if (!match) return;
       if (match[1] === "FOCUS" && (!plan.focus || chat || !this.modes.prep || !canSuggest())) return;
@@ -714,7 +722,7 @@ class Room {
     this.social.recent.clear();
     this.hush();
     this.history = [];
-    this.lastSources=null;
+    this.lastSources=null;this.publicTopic=null;
     this.personality = new (require("./personality.cjs").Personality)();
   }
   close(reason = "session ended") {
