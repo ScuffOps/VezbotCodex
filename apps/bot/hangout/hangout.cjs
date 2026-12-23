@@ -70,6 +70,7 @@ class Room {
     this.conn = connection;
     this.player = V.createAudioPlayer();
     this.player.on("error", () => this.fault("playback"));
+    this.player.on(V.AudioPlayerStatus.Idle, () => this.schedule());
     this.conn.subscribe(this.player);
     this.feeds = new Map();
     this.history = [];
@@ -114,6 +115,7 @@ class Room {
     this.epoch++;
     clearTimeout(this.timer);
     this.abort?.abort();
+    this.abort = null;
     this.player.stop(true);
     this.output?.destroy();
     this.output = null;
@@ -122,13 +124,17 @@ class Room {
     clearTimeout(this.timer);
     if (this.pending.length && !this.paused && !this.closed)
       this.timer = setTimeout(() => {
+        if (this.abort || this.player.state.status !== V.AudioPlayerStatus.Idle) return;
         if ([...this.feeds.values()].some((f) => f.busy)) return;
         this.answer().catch(() => {});
-      }, 230);
+      }, 70);
   }
   add(id, via, words) {
     if (this.closed || this.paused || !words.trim()) return;
-    this.interrupt();
+    if (via === "voice" && /^(?:daddy )?eren[, ]+ *(?:stop|hush|pause speaking|hold on)[.!?]*$/i.test(words.trim())) {
+      this.hush();
+      return;
+    }
     if (via === "voice" && this.notes.voice(id, words)) return;
     this.pending.push({
       speaker: id === env.HANGOUT_VERI_ID ? "Veri" : this.ch.members.get(id)?.displayName || "Guest",
@@ -275,7 +281,11 @@ class Room {
       active = true;
       frames++;
       chunks.push(pcm);
-      if (frames === 3) this.interrupt();
+      // Only sustained solo speech can interrupt automatically. In a group,
+      // keep listening and let the current answer finish unless explicitly hushed.
+      if (frames === 24 && this.player.state.status === V.AudioPlayerStatus.Playing &&
+          this.ch.members.filter(member => !member.user.bot).size === 1)
+        this.interrupt();
       if (frames >= 750) {
         waiting++;
         send(true);
@@ -454,6 +464,10 @@ class Room {
     } finally {
       clearTimeout(timeout);
       output.end();
+      if (this.abort === ctrl) {
+        this.abort = null;
+        this.schedule();
+      }
     }
   }
   hush() {
