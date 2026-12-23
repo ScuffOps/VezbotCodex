@@ -4,7 +4,7 @@ test("ScuffPrep members can ask together",()=>{
  const r={ch:{members:new Map([["host",{}],["bot",{}]]),client:{user:{id:"bot"}}},modes:{prep:true},notes:{}};
  assert(hq.canRead(r,"host"));
  assert(!hq.canRead(r,"guest"));
- r.ch.members.set("guest",{});assert(!hq.canRead(r,"host"));r.ch.members.set("guest",{permissions:{has:k=>k==="ModerateMembers"}});assert(hq.canRead(r,"host"));assert(hq.canRead(r,"guest"));
+ r.ch.members.set("guest",{});assert(hq.canRead(r,"host"));assert(hq.canRead(r,"guest"));assert(hq.canRead(r,"host"));assert(hq.canRead(r,"guest"));
  r.ch.members.delete("guest");r.modes.prep=false;assert(!hq.canRead(r,"host"));
 });
 test("routes scoped HQ requests",()=>{

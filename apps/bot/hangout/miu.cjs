@@ -6,8 +6,16 @@ function accept(r,raw,now=Date.now()){
  const state=r.miu??={events:[]};
  if(raw.startsWith("{")){
   const data=JSON.parse(raw);
-  if(!Array.isArray(data.commands)||data.users!==undefined)return false;
-  state.snapshot={commands:data.commands,active:data.active,live:data.live,seconds:data.seconds};state.at=now;return true;
+  if(!Array.isArray(data.commands))return false;
+  if(data.users!==undefined && (!r.modes.prep || !Array.isArray(data.users) || data.users.length>500))return false;
+  const users=data.users?.filter(u=>typeof u?.name==="string" && /^\w{1,25}$/.test(u.name)).map(u=>({
+   name:u.name,minutes:Number.isSafeInteger(u.minutes)?u.minutes:null,
+   messages:Number.isSafeInteger(u.messages)?u.messages:null,
+   points:Array.isArray(u.points)?u.points.filter(p=>Array.isArray(p)&&Number.isSafeInteger(p[1])).slice(0,5).map(([k,v])=>[label(k),v]):[]
+  }));
+  clearTimeout(state.expire);
+  if(users)state.expire=setTimeout(()=>{if(state.snapshot?.users===users)delete state.snapshot.users},65000).unref();
+  state.snapshot={users,commands:data.commands,active:data.active,live:data.live,seconds:data.seconds};state.at=now;return true;
  }
  const [kind,user,value]=raw.trim().split("|");
  if(user!=="event")return false;
@@ -33,12 +41,22 @@ function reply(r,section,words,now=Date.now()){
   return kind==="raid"? "Latest raid brought "+e.value+" viewers.":kind==="sub"?"A subscription came in.": "Most recent redemption was "+e.value+".";
  }
  if(section==="commands"&&!r.modes.prep)return "Ask me about the command list in ScuffPrep.";
- if(section==="viewer")return "Individual viewer records stay on the stream PC.";
+ if(section==="viewer" && (!r.modes.prep || !ready(r)))return "Viewer lookups are only available in ScuffPrep.";
  if(!s?.snapshot||now-s.at>65000)return null;
  const d=s.snapshot;
  if(section==="stats")return (d.live?"OBS has been live for "+Math.floor(d.seconds/60)+" minutes.":"OBS is offline.")+
    (Number.isInteger(d.active)?" Mix It Up lists "+d.active+" active users.":"");
  const tokens=w.match(/[\p{L}\p{N}_]+/gu)||[];
+ if(section==="viewer"){
+  if(!d.users)return "The ScuffPrep viewer sync isn't active. Check the updated launcher.";
+  const matches=d.users.filter(u=>tokens.includes(u.name.toLowerCase()));
+  if(matches.length!==1)return "I need one active viewer's exact Twitch username.";
+  const u=matches[0],facts=[];
+  if(/\b(points?|currency|balance)\b/.test(w))facts.push(...u.points.map(([k,v])=>v+" "+k));
+  if(/\b(watch ?time|hours?)\b/.test(w)&&u.minutes!==null)facts.push(Math.floor(u.minutes/60)+(Math.floor(u.minutes/60)===1?" hour and ":" hours and ")+u.minutes%60+" minutes watched");
+  if(/\b(chat activity|messages?)\b/.test(w)&&u.messages!==null)facts.push(u.messages+" lifetime chat messages");
+  return facts.length?u.name+", "+facts.join(", ")+".":"That viewer stat hasn't synced yet.";
+ }
  const timer=/\btimers?\b/.test(w);
  const list=d.commands.filter(c=>c.timer===timer);
  const match=list.filter(c=>[c.name,...c.tags].some(a=>{

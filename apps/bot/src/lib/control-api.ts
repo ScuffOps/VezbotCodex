@@ -127,7 +127,8 @@ export function startControlApiServer(client: BotClient) {
         const room = require("../../hangout/hangout.cjs").rooms.get("1091629618307551282");
         const active = miu.ready(room);
         if (req.method === "GET" || !active) {
-          req.resume();writeJson(res,200,{active});return;
+          res.setHeader("Cache-Control","no-store");
+          req.resume();writeJson(res,200,{active,viewers:active && !!room?.modes.prep});return;
         }
         let raw = "";
         req.setEncoding("utf8");

@@ -11,10 +11,7 @@ function intent(words){
  return "help";
 }
 function canRead(room,caller){
- const trusted=(m,id)=>id===process.env.HANGOUT_VERI_ID || id===room.hqSpeaker || id===room.ch.client.user.id ||
-   m.permissions?.has("ModerateMembers") || m.permissions?.has("ManageGuild");
- return room.modes.prep && !room.notes.session && !room.textOnly && room.ch.members.has(caller) &&
-   [...room.ch.members].every(([id,m])=>trusted(m,id));
+ return room.modes.prep && !room.notes.session && !room.textOnly && room.ch.members.has(caller);
 }
 const clean=s=>short(String(s??"").replace(/https?:\S+|\S+@\S+|[^\p{L}\p{N} !:.'_-]/gu," ").trim().slice(0,72));
 async function read(section,signal){
