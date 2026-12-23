@@ -1,3 +1,4 @@
+import { processClip } from "../services/scuffcast-http.service";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { env } from "@vezbot/config";
 import { createLogger } from "@vezbot/discord";
@@ -70,6 +71,13 @@ export function startControlApiServer(client: BotClient) {
           commandsSynced: client.commandsSynced,
           commands: [...client.commands.keys()].sort(),
         });
+        return;
+      }
+
+      if (url.pathname === "/api/scuffcast/kit" && req.method === "POST") {
+        const result = await processClip(req);
+        res.setHeader("Cache-Control","no-store");
+        writeJson(res, result.status, result.body);
         return;
       }
 
@@ -149,3 +157,4 @@ export function startControlApiServer(client: BotClient) {
 
   return server;
 }
+

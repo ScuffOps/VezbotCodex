@@ -16,6 +16,13 @@ export const data = new SlashCommandBuilder()
     "Create private posting drafts. Sends audio and text to OpenAI. Never posts.",
   )
   .setDMPermission(false)
+  .addBooleanOption((o) =>
+    o
+      .setName("setup")
+      .setDescription(
+        "Veri only: show private n8n credential and editor lookup",
+      ),
+  )
   .addAttachmentOption((o) =>
     o
       .setName("file")
@@ -44,7 +51,36 @@ export async function execute(i: ChatInputCommandInteraction): Promise<void> {
   const deny = async (content: string) => {
     await i.reply({ content, ephemeral: true });
   };
-  if (!cfg.guild || i.guildId !== cfg.guild || !cfg.users.includes(i.user.id))
+  const owner = !!i.guild && i.user.id === cfg.owner;
+  if (owner && i.options.getBoolean("setup")) {
+    await i.deferReply({ ephemeral: true });
+    const names = cfg.users
+      .map(
+        (id) =>
+          i.guild!.members.cache.get(id)?.user.username ??
+          "Membership not cached",
+      )
+      .join(", ");
+    await i.editReply({
+      content: [
+        "Private setup • Do not share this message. Save the key in n8n Header Auth as X-ScuffCast-Key.",
+        cfg.workflowKey || "Key unavailable",
+        "Guild " + i.guildId,
+        names || "No editors configured.",
+      ].join("\n"),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+  if (
+    !owner &&
+    (!i.guild ||
+      !cfg.users.includes(i.user.id) ||
+      (cfg.guild
+        ? cfg.guild !== i.guildId
+        : !cfg.owner ||
+          !(await i.guild.members.fetch(cfg.owner).catch(() => null))))
+  )
     return deny("ScuffCast is restricted to configured editors.");
   if (!cfg.apiKey) return deny("The bot needs an OpenAI key.");
   if (busy) return deny("One clip is processing. Try again shortly.");

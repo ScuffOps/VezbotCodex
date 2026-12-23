@@ -9,6 +9,8 @@ const list = (s?: string) =>
 
 export function scuffcastConfig() {
   return {
+    owner: process.env["HANGOUT_VERI_ID"],
+    workflowKey: process.env["SCUFFCAST_WORKFLOW_KEY"],
     guild: process.env["SCUFFCAST_GUILD_ID"],
     users: list(process.env["SCUFFCAST_USER_IDS"]),
     hosts: list(process.env["SCUFFCAST_MEDIA_HOSTS"]).map((x) =>

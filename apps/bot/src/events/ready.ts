@@ -1,3 +1,4 @@
+import { scuffcastConfig } from "@vezbot/config";
 import { Events, ActivityType } from "discord.js";
 import { logger } from "@vezbot/discord";
 import { Bot } from "@vezbot/shared";
@@ -23,6 +24,19 @@ export async function execute(client: BotClient): Promise<void> {
     logger.error({ error }, "Slash command sync failed; bot remains online, retry registration after correcting application permissions");
   }
 
+  // Verify configured editors without exposing member identities in logs.
+  const {users, owner, guild: allowedGuild} = scuffcastConfig();
+  if (owner && users.length) {
+    void (async () => {
+      for (const guild of client.guilds.cache.values()) {
+        if (allowedGuild && guild.id !== allowedGuild) continue;
+        if (!(await guild.members.fetch(owner).catch(()=>null))) continue;
+        const matches = await Promise.all(users.map(id => guild.members.fetch(id).catch(()=>null)));
+        logger.info("ScuffCast verified editors="+matches.filter(m=>m && !m.user.bot).length+" in shared server");
+      }
+    })().catch(()=>logger.warn("ScuffCast membership check unavailable"));
+  }
+
   // Set bot presence
   client.user?.setPresence({
     activities: [
@@ -38,3 +52,4 @@ export async function execute(client: BotClient): Promise<void> {
   logger.info(`║  ${Bot.Name} is online and ready            ║`);
   logger.info("╚══════════════════════════════════════════╝");
 }
+

@@ -204,11 +204,28 @@ export async function extract(input: string, output: string) {
   }
 }
 
-export async function transcribe(source: Source, cfg: Settings) {
+export async function transcribe(
+  source: Source | import("node:http").IncomingMessage,
+  cfg: Settings,
+) {
   const dir = await mkdtemp(join(tmpdir(), "scuffcast-"));
   try {
     const input = join(dir, "source");
-    await download(source, cfg, input);
+    if ("headers" in source) {
+      let n = 0;
+      async function* bounded(req: import("node:http").IncomingMessage) {
+        for await (const chunk of req) {
+          n += chunk.length;
+          if (n > limit) throw new UserError("File exceeds 500 MiB.");
+          yield chunk;
+        }
+      }
+      await pipeline(
+        bounded(source),
+        createWriteStream(input, { flags: "wx", mode: 0o600 }),
+        { signal: AbortSignal.timeout(150000) },
+      );
+    } else await download(source, cfg, input);
     const wav = await extract(input, join(dir, "audio.wav"));
     const form = new FormData();
     form.set("model", "gpt-4o-mini-transcribe");
