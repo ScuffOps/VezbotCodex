@@ -13,6 +13,8 @@ async function execute(i) {
     return reply("Voice testing is limited to the selected FoxFam channel.");
   if (r && ch.id !== r.ch.id)
     return reply("A hangout is already active elsewhere.");
+  if (i.options.getSubcommandGroup(false) === "notes")
+    return reply(r ? r.notes.control(i.user.id, sub) : "No active session.");
   if (sub === "status")
     return reply(
       "App " +
@@ -24,6 +26,8 @@ async function execute(i) {
           ? (r.paused ? "paused" : "connected") +
             " • " +
             (r.textOnly ? "chat" : "voice + chat") +
+            " • " + (process.env.HANGOUT_MODEL || "gpt-4.1-mini") +
+            " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary()
           : "offline"),
