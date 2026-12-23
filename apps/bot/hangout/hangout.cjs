@@ -49,7 +49,7 @@ function stereo(pcm) {
     b.fill(pcm.subarray(i, i + 2), i * 4, i * 4 + 8);
   return b;
 }
-const { Diagnostics, eventReason, conversationRequest } = require("./diagnostics.cjs");
+const { Diagnostics, eventReason, conversationRequest, conversationModel, forbiddenReason } = require("./diagnostics.cjs");
 const { Notes } = require("./notes.cjs");
 data.addSubcommandGroup(group => {
   group.setName("notes").setDescription("Private meeting recap for Veri");
@@ -384,7 +384,7 @@ class Room {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: env.HANGOUT_MODEL || "gpt-5.4-mini",
+          model: conversationModel,
           stream: true,
           max_completion_tokens: 180,
           messages: [
@@ -403,7 +403,8 @@ class Room {
       });
       if (!live()) return;
       if (!r.ok) {
-        this.fault(phase, "http", r.status);
+        const category = r.status === 403 ? await forbiddenReason(r) : "http";
+        if (live()) this.fault(phase, category, r.status);
         return;
       }
       reason = "stream error";

@@ -1,4 +1,5 @@
 "use strict";
+const { conversationModel } = require("./diagnostics.cjs");
 const { ChannelType, PermissionFlagsBits: P } = require("discord.js");
 const start = new Set(["take notes", "summarize", "transcribe", "take notes on this"]);
 const stop = new Set(["meeting over", "stop taking notes", "finished with the summary",
@@ -19,7 +20,7 @@ async function summarize(lines) {
     },
     signal: AbortSignal.timeout(45000),
     body: JSON.stringify({
-      model: process.env.HANGOUT_MODEL || "gpt-4.1-mini",
+      model: conversationModel,
       store: false,
       max_completion_tokens: 650,
       messages: [

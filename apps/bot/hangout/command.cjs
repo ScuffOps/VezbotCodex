@@ -1,3 +1,4 @@
+const { conversationModel } = require("./diagnostics.cjs");
 const { voiceGuild } = require("./voice-client.cjs");
 const { Room, data, rooms } = require("./hangout.cjs");
 const V = require("@discordjs/voice");
@@ -27,7 +28,7 @@ async function execute(i) {
           ? (r.paused ? "paused" : "connected") +
             " • " +
             (r.textOnly ? "chat" : "voice + chat") +
-            " • " + (process.env.HANGOUT_MODEL || "gpt-4.1-mini") +
+            " • " + conversationModel +
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary()
