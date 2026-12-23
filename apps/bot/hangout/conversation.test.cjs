@@ -1,0 +1,44 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+process.env.HANGOUT_NICKNAMES=JSON.stringify({TestHandle:"Test"});
+const {nameOf,short,lookup,search}=require("./conversation.cjs");
+test("guild nickname fallback and handle shortening",()=>{
+ assert.equal(nameOf({user:{username:"testhandle"},displayName:"TestHandle"}),"Test");
+ assert.equal(nameOf({nickname:"Fox",displayName:"Streamer"}),"Fox");
+ assert.equal(short("Hey TESTHANDLE, TestHandleX"),"Hey Test, TestHandleX");
+});
+test("search routing",()=>{
+ const host=words=>lookup({isVeri:true,words});
+ assert.equal(host("Eren, can you search the web for Deemo music?").query,"Deemo music?");
+ assert(host("What's in the latest Valorant patch notes?"));
+ assert(!host("what are you doing today?"));
+ assert(!host("can you search the web?"));
+ assert(!lookup({words:"look up something"}));
+ assert(lookup({words:"Eren, google Deemo"}));
+ assert(host("look up my password").blocked);
+});
+test("spoken answer separated from sources and uncited results rejected",async t=>{
+ const annotations=[{type:"url_citation",url:"https://example.org/"}];
+ t.mock.method(global,"fetch",async(url,req)=>{
+   assert.equal(JSON.parse(req.body).input,"news");
+   return {ok:true,json:async()=>({output:[{type:"web_search_call",status:"completed"},{type:"message",content:[{type:"output_text",text:"Answer. ([Example](https://example.org/))",annotations}]}]})};
+ });
+ const signal=new AbortController().signal;
+ assert.deepEqual(await search("news",signal),{answer:"Answer.",links:["https://example.org/"]});
+ annotations.pop();await assert.rejects(search("news",signal));
+});
+test("one icebreaker per active guest and no repeat after rejoin",async()=>{
+ const topics=new Set(),spoken=[];
+ const db={hangoutProfile:{findUnique:async()=>null},$executeRawUnsafe:async()=>{},$executeRaw:async(_,key)=>{if(topics.has(key))return 0;topics.add(key);return 1}};
+ const module={exports:{}};
+ const src=require("node:fs").readFileSync(require.resolve("./icebreakers.cjs"),"utf8");
+ new Function("require","module",src)(id=>id==="@vezbot/database"?{prisma:db}:["node:crypto","./conversation.cjs"].includes(id)?require(id):{minute:60000,CallContext:class{quietUntil=0;due(){}}},module);
+ const guest={id:"123",user:{username:"TestHandle"},voice:{}};
+ const room={ch:{guild:{id:"g"},members:new Map([[guest.id,guest]])},player:{state:{status:"idle"}},pending:[],notes:{},feeds:new Map(),answer:async q=>spoken.push(q)};
+ for(let i=0;i<3;i++){
+   const inst=new module.exports.Icebreakers(room);clearInterval(inst.timer);
+   inst.lastSpeaker.set("123",1);inst.idleSince=1;
+   for(let j=0;j<2;j++){inst.next=0;await inst.ask();}
+ }
+ assert.equal(spoken.length,3);assert.equal(new Set(spoken).size,3);
+ assert(spoken.every(q=>q.startsWith("Test, ")));
+});

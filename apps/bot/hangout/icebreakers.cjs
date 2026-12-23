@@ -2,6 +2,15 @@
 const { prisma } = require("@vezbot/database");
 const { modelOptions } = require("./diagnostics.cjs");
 const { CallContext, compose, minute } = require("./call-context.cjs");
+const {nameOf}=require("./conversation.cjs");
+const {createHash}=require("node:crypto");
+const topicKey=(s)=>createHash("sha256").update(s.toLowerCase().replace(/[^a-z0-9]/g,"")).digest("hex");
+async function reserve(guild,topic){
+  const k=topicKey(guild+":"+topic);
+  await prisma.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS hangout_topics (k text PRIMARY KEY, used timestamptz NOT NULL DEFAULT now())");
+  await prisma.$executeRawUnsafe("DELETE FROM hangout_topics WHERE used < now()-interval '30 days'");
+  return await prisma.$executeRaw`INSERT INTO hangout_topics (k) VALUES (${k}) ON CONFLICT DO NOTHING`;
+}
 const profiles = prisma.hangoutProfile;
 
 function key(guildId,userId) {
@@ -57,7 +66,7 @@ class Icebreakers {
     this.context = new CallContext();
     this.asked = new Map();
     this.lastSpeaker = new Map();
-    this.next = Date.now() + 15000;
+    this.next = Date.now() + 120000;
     this.idleSince = Date.now();
     this.timer = setInterval(() => this.ask().catch(() => {}), 3000);
     this.timer.unref();
@@ -67,7 +76,7 @@ class Icebreakers {
     return !r.modes?.live && !r.modes?.prep && !r.closed && !r.paused && !r.textOnly && !r.notes.session && !r.abort &&
       !r.pending.length && r.player.state.status === "idle" &&
       ![...r.feeds.values()].some(feed => feed.busy) &&
-      Date.now() >= this.context.quietUntil && Date.now() - this.idleSince >= 6000;
+      Date.now() >= this.context.quietUntil && Date.now() - this.idleSince >= 20000;
   }
   async ask() {
     if (!this.available() || this.loading) return;
@@ -95,36 +104,48 @@ class Icebreakers {
     }
     if (Date.now() < this.next) return;
     const candidates = [...r.ch.members.values()].filter(m => !m.user.bot && !m.voice.deaf &&
-      (!this.asked.has(m.id) || (Date.now() - this.asked.get(m.id) >= 15 * minute &&
-        this.lastSpeaker.get(m.id) > this.asked.get(m.id))));
-    const guest = candidates.sort((a,b) => (this.asked.get(a.id) || 0) - (this.asked.get(b.id) || 0))
-      .find(m => m.id !== hostId) || candidates.find(m => m.id === hostId);
+      !this.asked.has(m.id) && this.lastSpeaker.has(m.id));
+    const guest = candidates.find(m => m.id !== hostId);
     if (!guest) return;
     this.loading = true;
     try {
       const profile = await profiles.findUnique({where:key(r.ch.guild.id,guest.id)});
       if (!stillQuiet() || !r.ch.members.has(guest.id)) return;
-      const isHost = guest.id === hostId;
-      const name = isHost ? "Veri" : guest.displayName.replace(/[^\p{L}\p{N} _-]/gu,"").trim().slice(0,28);
+      const name = nameOf(guest);
       this.asked.set(guest.id, Date.now());
       if (!name) return;
       const familiar = profile?.facts.length || (name.length >= 3 &&
         (process.env.HANGOUT_TEAM_CONTEXT || "").toLowerCase().includes(name.toLowerCase()));
-      const questions = isHost
-        ? ["what side quest is stealing your attention lately?", "what’s one thing you want to get done before the next stream?", "what’s your favorite FoxFam memory lately?"]
-        : familiar
-        ? ["what’s your favorite memory with Scuffy?", "what’s a funny Veri story she’d try to leave out of the edit?", "what’s the most chaotic thing you and Veri have done together?"]
-        : ["how did you and Veri meet?", "what do you like doing outside Discord?", "what’s been keeping you busy lately?"];
+      const questions = [
+        ...(!familiar ? ["how did you and Veri first cross paths?", "what do you get up to outside Discord?"] : []),
+        "what game would you trust Scuffy to teach you?",
+        "what's your most defensible terrible take?",
+        "what's a hobby you could talk about for an hour?",
+        "what's a small win you had this week?",
+        "what song have you had on repeat lately?",
+        "what's the funniest thing you've seen go wrong on stream?",
+        "what would you put on a FoxFam bingo card?",
+        "what's one game you'd love to play again for the first time?",
+        "what are you looking forward to this month?",
+        "what's the last rabbit hole you fell into?",
+        "what would you make Veri try on a community night?"
+      ];
       let question;
+      this.next=Date.now()+12*minute;
       if (profile?.facts.length) {
         const followUp = await compose(r, "Ask one natural question picking up an unfinished thread, a hobby, or a funny shared story from this person's saved answers. No name, just a question. Do not assume the outcome.", profile.facts).catch(() => null);
         const current = await profiles.findUnique({where:key(r.ch.guild.id,guest.id)});
         if (!current || current.id !== profile.id || current.revision !== profile.revision) return;
-        if (followUp?.endsWith("?")) question = followUp;
+        if (followUp?.endsWith("?") && await reserve(r.ch.guild.id,"followup:"+profile.id+":"+profile.facts.length) && await reserve(r.ch.guild.id,followUp)) question = followUp;
       }
       if (!stillQuiet() || !r.ch.members.has(guest.id) || guest.voice.deaf) return;
-      question = name + ", " + (question || questions[Math.floor(Math.random()*questions.length)]);
-      this.next = Date.now() + 5 * minute;
+      const start=Math.floor(Math.random()*questions.length);
+      for(let j=0;!question && j<questions.length;j++){
+        const candidate=questions[(start+j)%questions.length];
+        if(await reserve(r.ch.guild.id,candidate))question=candidate;
+      }
+      if(!question || !stillQuiet() || !r.ch.members.has(guest.id))return;
+      question=name+", "+question;
       const spoken = await r.answer(question, true);
       if (spoken && !r.closed && !r.paused && !r.notes.session && r.ch.members.has(guest.id) && profile)
         this.waiting = {id:guest.id, question, profile, until:Date.now()+45000};
