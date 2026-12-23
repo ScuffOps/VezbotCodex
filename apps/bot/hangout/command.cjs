@@ -1,3 +1,4 @@
+const { voiceGuild } = require("./voice-client.cjs");
 const { Room, data, rooms } = require("./hangout.cjs");
 const V = require("@discordjs/voice");
 const { ChannelType, PermissionFlagsBits: P } = require("discord.js");
@@ -58,14 +59,17 @@ async function execute(i) {
     if (
       !ch
         .permissionsFor(g.members.me)
-        .has([P.ViewChannel, P.Connect, P.Speak, P.SendMessages])
+        .has([P.ViewChannel, P.SendMessages])
     )
       return reply(
-        "I need View Channel, Connect, Speak and Send Messages here.",
+        "I need View Channel and Send Messages here.",
       );
     await i.deferReply({ ephemeral: true });
     let c;
     try {
+      const speaker = await voiceGuild(ch);
+      if (!speaker.channels.cache.get(ch.id)?.permissionsFor(speaker.members.me)?.has([P.Connect, P.Speak]))
+        return i.editReply("Voice bot needs Connect and Speak.");
       await ch.send(
         "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including this VC chat via OpenAI. Replies may be spoken or typed. Anyone here can use /hangout pause or /hangout hush.",
       );
@@ -74,21 +78,21 @@ async function execute(i) {
       c = V.joinVoiceChannel({
         channelId: ch.id,
         guildId: g.id,
-        adapterCreator: g.voiceAdapterCreator,
+        adapterCreator: speaker.voiceAdapterCreator,
         selfDeaf: false,
         selfMute: false,
       });
       c.on("error", () => {});
       await V.entersState(c, V.VoiceConnectionStatus.Ready, 15000);
-      if (!ch.members.has(i.user.id) || g.members.me.voice.channelId !== ch.id)
+      if (!ch.members.has(i.user.id) || speaker.members.me.voice.channelId !== ch.id)
         throw Error();
-      rooms.set(g.id, new Room(ch, c));
+      rooms.set(g.id, new Room(ch, c, speaker.members.me.id));
       return i.editReply("Connected to voice. No wake word needed. Speech is unverified. Use /hangout status for private diagnostics.");
     } catch {
       if (c && c.state.status !== V.VoiceConnectionStatus.Destroyed)
         c.destroy();
       return i.editReply(
-        "Could not join. Check voice permissions and UDP connectivity.",
+        "Could not join. Check voice bot login, installation, permissions and UDP connectivity.",
       );
     }
   }

@@ -54,7 +54,7 @@ data.addSubcommandGroup(group => {
   return group;
 });
 class Room {
-  constructor(channel, connection) {
+  constructor(channel, connection, speakerId = channel.client.user.id) {
     this.diagnostics = new Diagnostics();
     this.ch = channel;
     this.notes = new Notes(this);
@@ -85,7 +85,7 @@ class Room {
     };
     this.change = (a, b) => {
       if (a.guild.id !== channel.guild.id) return;
-      if (b.id === channel.client.user.id && b.channelId !== channel.id)
+      if (b.id === speakerId && b.channelId !== channel.id)
         return this.close();
       if (a.channelId !== b.channelId && [a.channelId, b.channelId].includes(channel.id))
         this.notes.sync();
