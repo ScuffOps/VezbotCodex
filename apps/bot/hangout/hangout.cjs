@@ -135,9 +135,7 @@ class Room {
     this.epoch = 0;
     this.start = (id) => this.hear(id);
     connection.receiver.speaking.on("start", this.start);
-    connection.on("error", () => this.close());
-    connection.on(V.VoiceConnectionStatus.Disconnected, () => this.close());
-    connection.on(V.VoiceConnectionStatus.Destroyed, () => this.close());
+    require("./recover.cjs").watch(this, connection, V, speakerId);
     this.message = (m) => {
       if (
         m.channelId === channel.id &&
@@ -153,18 +151,18 @@ class Room {
     this.change = (a, b) => {
       if (a.guild.id !== channel.guild.id) return;
       if (b.id === speakerId && b.channelId !== channel.id)
-        return this.close();
+        return this.close("speaker moved");
       if (a.channelId !== b.channelId && [a.channelId, b.channelId].includes(channel.id))
         this.notes.sync();
       if (a.channelId === channel.id && b.channelId !== channel.id) {
         if (b.id === env.HANGOUT_VERI_ID) {
           this.modes.reset();
           this.social.context.callback = null;
-          if (["1215285062598262814","1327703142816813108"].includes(channel.id)) return this.close();
+          if (["1215285062598262814","1327703142816813108"].includes(channel.id)) return this.close("host left");
         }
         if (this.social.waiting?.id === b.id) this.social.waiting = null;
         this.feeds.get(b.id)?.stop();
-        if (!channel.members.some((m) => !m.user.bot)) this.close();
+        if (!channel.members.some((m) => !m.user.bot)) this.close("empty");
       }
     };
     channel.client.on("messageCreate", this.message);
@@ -641,8 +639,9 @@ class Room {
     this.history = [];
     this.personality = new (require("./personality.cjs").Personality)();
   }
-  close() {
+  close(reason = "session ended") {
     if (this.closed) return;
+    console.info("Hangout closed", typeof reason==="string" && ["voice destroyed","voice timeout","speaker moved","host left","empty"].includes(reason) ? reason : "session ended");
     this.closed = true;
     clearInterval(this.social.timer);
     this.pause();

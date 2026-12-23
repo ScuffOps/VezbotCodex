@@ -1,14 +1,29 @@
 "use strict";
 class Vision {
   constructor(modes){this.m=modes; this.stop();}
-  stop(){
+  auto(id){
+    if(!this.m.live || this.m.r.textOnly || this.m.r.notes.session)return false;
+    if(this.blocked===id || this.blocked==="next"){
+      this.blocked=id;return true;
+    }
+    this.stream=id;
+    this.command("eyes on");
+    clearTimeout(this.expire);
+    this.expire=setTimeout(()=>{this.stream=null;this.stop(false);},22000);
+    this.expire.unref();
+    return false;
+  }
+  stop(block=true){
+    if(block && this.stream)this.blocked=this.stream;
+    clearTimeout(this.expire);
     this.enabled=false; this.last=0; this.next=0; this.state="off";
     this.epoch=(this.epoch||0)+1;
     if(this.speaking) this.m.r.interrupt();
   }
   command(s){
-    if(/\b(?:stop watching|eyes off|eyes closed|stop looking)\b/.test(s)){ this.stop(); return true; }
+    if(/\b(?:stop watching|eyes off|eyes closed|stop looking)\b/.test(s)){ this.blocked=this.stream||"next"; this.stop(); return true; }
     if(!/\b(?:watch my game|watch the game|eyes on)\b/.test(s))return false;
+    this.blocked=null;
     if(!this.enabled){this.enabled=true; this.state="waiting for OBS";}
     return true;
   }
@@ -34,6 +49,7 @@ class Vision {
       this.speaking=true;
       if(await r.answer(line,false,valid) && epoch===this.epoch){
         this.state="reaction played";
+        m.producer.mark("Eren gameplay reaction");
         this.next=Date.now()+90000;
         m.next=Math.max(m.next,Date.now()+15000);
         r.history.push({role:"assistant",content:line});

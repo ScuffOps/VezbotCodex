@@ -418,4 +418,37 @@ async function handle(req, res, url) {
     return send(e.message === "conflict" ? 409 : 400, {});
   }
 }
-module.exports = { ticket, start, handle, add };
+// An OBS review has no Drive source and can never be claimed for publishing.
+async function postReplay(mark, video, stillLive) {
+  if (!room || room.id !== "1585217225898467382") throw Error("forum");
+  const ch = await room.fetch(true);
+  const { owner, users } = scuffcastConfig();
+  if (ch.guild.id !== "1091629618307551282" || ch.type !== ChannelType.GuildForum ||
+      owner !== "204016612171317249" || users.length !== 1 || users[0] !== "489297994110468096")
+    throw Error("audience");
+  await check(ch, [owner,...users,client.user.id]);
+  if (!stillLive()) throw Error("inactive");
+  const stamp = Math.floor(mark.at/1000);
+  const t = await ch.threads.create({
+    name: "Eren • " + mark.label + " • " + new Date(mark.at).toISOString().slice(0,16).replace("T"," ") + " UTC",
+    message: {
+      content: "**" + mark.label + "** • <t:" + stamp + ":F>\nReview only · Keep, trim or pass? Leave edit notes below. The original stays on Veri’s PC.",
+      files: [{ attachment:video, name:"ScuffCast-"+stamp+".mp4" }],
+      allowedMentions:{ parse:[] }
+    }
+  });
+  return t.id;
+}
+async function enrichReplay(mark, video) {
+  const { Readable } = require("node:stream");
+  const { transcribe } = require("../dist/services/scuffcast.service.js");
+  const { draft } = require("../dist/services/scuffcast-copy.service.js");
+  const { apiKey } = scuffcastConfig();
+  if (!apiKey) return;
+  const input = Object.assign(Readable.from([video]), {headers:{}});
+  const review = {thread:mark.thread, source:"OBS", flaggedAt:mark.at};
+  const transcript = await transcribe(input,{hosts:[],apiKey},review);
+  const copy = await draft(transcript,"",apiKey);
+  await add(copy,transcript,review);
+}
+module.exports = { ticket, start, handle, add, postReplay, enrichReplay };

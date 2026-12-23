@@ -53,7 +53,7 @@ async function execute(i) {
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary() +
-            (r.modes.live ? "\nLIVE • "+(r.modes.reading ? (r.modes.cohost ? "co-host" : "reader") + (r.modes.last>=r.modes.since ? " • feed received" : " • waiting for feed") : "chat off") + " • eyes " + r.modes.vision.state :
+            (r.modes.live ? "\nLIVE • "+(r.modes.reading ? (r.modes.cohost ? "co-host" : "reader") + (r.modes.last>=r.modes.since ? " • feed received" : " • waiting for feed") : "chat off") + " • eyes " + r.modes.vision.state + " • replay " + (Date.now()-r.modes.producer.lastPoll<15000?"connected":"offline") :
               r.modes.prep ? "\nScuffPrep • "+(r.modes.casual?"casual":"manager") : "")
           : "offline"),
     );

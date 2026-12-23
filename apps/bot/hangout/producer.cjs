@@ -6,7 +6,7 @@ class Producer {
   }
   mark(label,now=Date.now()){
     if(this.marks.length && now-this.marks.at(-1).at<30000)return;
-    this.marks.push({at:now,label});
+    this.marks.push({at:now,label,id:require("node:crypto").randomUUID()});
     this.marks=this.marks.slice(-30);
   }
   chat(raw,now=Date.now()){
@@ -42,7 +42,7 @@ class Producer {
       unchecked:this.items.filter(x=>!this.done.has(x)),parkedIdeas:this.ideas,clipCandidates:this.marks.length};
   }
   report(){
-    return this.marks.map(x=>new Date(x.at).toISOString()+"  "+x.label).join("\n") || "No clip candidates yet.";
+    return this.marks.map(x=>new Date(x.at).toISOString()+"  "+x.label+(x.thread?" ✓":"")).join("\n") || "No clip candidates yet.";
   }
 }
 module.exports={Producer};

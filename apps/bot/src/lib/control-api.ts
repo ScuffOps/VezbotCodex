@@ -74,6 +74,19 @@ export function startControlApiServer(client: BotClient) {
         return;
       }
 
+      if (url.pathname === "/api/eren/replay") {
+        const key = process.env["EREN_CHAT_KEY"];
+        res.setHeader("Cache-Control","no-store");
+        if (!key || req.headers["x-eren-key"] !== key) {
+          writeJson(res,401,{}); return;
+        }
+        const { rooms } = require("../../hangout/hangout.cjs");
+        const result = await require("../../scuffcast/replay.cjs").route(
+          req, () => rooms.get("1091629618307551282")?.modes, require("../../scuffcast/studio.cjs")
+        );
+        writeJson(res,result.code,result.body);
+        return;
+      }
       if (url.pathname === "/api/eren/vision" && (req.method === "POST" || req.method === "GET")) {
         const key = process.env["EREN_CHAT_KEY"];
         if (!key || req.headers["x-eren-key"] !== key) {
@@ -82,6 +95,12 @@ export function startControlApiServer(client: BotClient) {
         res.setHeader("Cache-Control","no-store");
         const { rooms } = require("../../hangout/hangout.cjs");
         const vision = rooms.get("1091629618307551282")?.modes?.vision;
+        const stream = req.headers["x-eren-stream"];
+        if (req.method === "POST" && typeof stream === "string" && /^[a-f0-9-]{36}$/.test(stream)) {
+          req.resume();
+          const blocked = vision?.auto(stream) ?? false;
+          writeJson(res,200,{ready:!!vision?.ready(),blocked}); return;
+        }
         const ready = !!vision?.ready();
         if (!ready || req.method === "GET") {
           req.resume(); writeJson(res,200,{ready}); return;
