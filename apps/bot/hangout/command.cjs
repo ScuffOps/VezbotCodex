@@ -17,6 +17,16 @@ async function execute(i) {
     return reply("A hangout is already active elsewhere.");
   if (i.options.getSubcommandGroup(false) === "notes")
     return reply(r ? r.notes.control(i.user.id, sub) : "No active session.");
+  if (sub === "clip") {
+    if (i.user.id !== process.env.HANGOUT_VERI_ID)
+      return reply("Only Veri can save Eren’s replies.");
+    if (!r?.lastClip)
+      return reply("No recent reply. Try within 60 seconds of Eren finishing a line.");
+    return i.reply({
+      ephemeral: true,
+      files: [{ attachment: r.lastClip, name: "Daddy-Eren-" + Date.now() + ".wav" }],
+    });
+  }
   if (sub === "status")
     return reply(
       "App " +
