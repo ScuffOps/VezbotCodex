@@ -388,7 +388,7 @@ class Room {
           ...modelOptions(this.selection.model),
           store: false,
           stream: true,
-          max_completion_tokens: this.selection.model === "gpt-6.3-astra" ? 1536 : 180,
+          max_completion_tokens: 1536,
           messages: [
             {
               role: "system",

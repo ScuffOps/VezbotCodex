@@ -4,9 +4,7 @@ const { setTimeout: sleep } = require("node:timers/promises");
 // Closed vocabulary only. Never retain exception objects, URLs, headers,
 // bodies, identifiers, arbitrary event types or socket close reasons.
 function modelOptions(model) {
-  if (model === "gpt-6.3-astra") return { model, reasoning_effort: "low" };
-  if (model === "gpt-6-luna") return { model, reasoning_effort: "none" };
-  return { model };
+  return { model, reasoning_effort: "low" };
 }
 
 async function probe(model) {
@@ -46,14 +44,14 @@ async function selectVoiceModel() {
   const tests = await Promise.all(candidates.map(probe));
   const passed = tests.filter(test => !test.error);
   if (!passed.length && !process.env.HANGOUT_MODEL) {
-    const fallback = await probe("gpt-4.1-mini");
+    const fallback = await probe("gpt-5.4-mini");
     tests.push(fallback);
     if (!fallback.error) passed.push(fallback);
   }
   // Prefer the flagship within a quarter second of the quickest successful reply.
   const fastest = Math.min(...passed.map(test => test.ms));
   const selected = passed.find(test => test.ms <= fastest + 250);
-  const report = tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
+  const report = "Reasoning low • " + tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
   return { model: selected?.model, report };
 }
 
