@@ -51,7 +51,7 @@ async function selectVoiceModel() {
   // Prefer the flagship within a quarter second of the quickest successful reply.
   const fastest = Math.min(...passed.map(test => test.ms));
   const selected = passed.find(test => test.ms <= fastest + 250);
-  const report = "Reasoning low • " + tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
+  const report = "Reasoning low / manager medium • " + tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
   return { model: selected?.model, report };
 }
 
