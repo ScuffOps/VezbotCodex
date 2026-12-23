@@ -64,7 +64,7 @@ class Icebreakers {
   }
   available() {
     const r = this.room;
-    return !r.closed && !r.paused && !r.textOnly && !r.notes.session && !r.abort &&
+    return !r.modes?.live && !r.modes?.prep && !r.closed && !r.paused && !r.textOnly && !r.notes.session && !r.abort &&
       !r.pending.length && r.player.state.status === "idle" &&
       ![...r.feeds.values()].some(feed => feed.busy) &&
       Date.now() >= this.context.quietUntil && Date.now() - this.idleSince >= 6000;

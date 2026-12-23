@@ -1,3 +1,4 @@
+const { LIVE, PREP } = require("./modes.cjs");
 const { manageMemory } = require("./icebreakers.cjs");
 const { selectVoiceModel } = require("./diagnostics.cjs");
 const { voiceGuild } = require("./voice-client.cjs");
@@ -14,8 +15,8 @@ async function execute(i) {
     return manageMemory(i, sub);
   if (!ch || ch.type !== ChannelType.GuildVoice)
     return reply("Join a regular server VC first.");
-  if (g.id !== "1091629618307551282" || ch.id !== "1350374342940295168")
-    return reply("Voice testing is limited to the selected FoxFam channel.");
+  if (g.id !== "1091629618307551282")
+    return reply("Hangouts are available in FoxFam.");
   if (r && ch.id !== r.ch.id)
     return reply("A hangout is already active elsewhere.");
   if (i.options.getSubcommandGroup(false) === "notes")
@@ -49,7 +50,9 @@ async function execute(i) {
             " • " + r.selection.model + "\nJoin test: " + r.selection.report +
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
-            r.diagnostics.summary()
+            r.diagnostics.summary() +
+            (r.modes.live ? "\nLIVE • "+(r.modes.reading ? (r.modes.cohost ? "co-host" : "reader") + (r.modes.last>=r.modes.since ? " • feed received" : " • waiting for feed") : "chat off") :
+              r.modes.prep ? "\nScuffPrep • "+(r.modes.casual?"casual":"manager") : "")
           : "offline"),
     );
   if (r && sub === "hush") {
@@ -66,6 +69,8 @@ async function execute(i) {
   )
     return reply("A moderator can control this session.");
   if (sub === "join") {
+    if ([LIVE,PREP].includes(ch.id) && i.user.id!==process.env.HANGOUT_VERI_ID)
+      return reply("Veri starts this room.");
     if (r || V.getVoiceConnection(g.id)) return reply("Already connected.");
     if (
       ["VOICE_ENABLED", "VOICE_GROUP_ENABLED"].some((k) =>
@@ -135,6 +140,7 @@ async function execute(i) {
   if (sub === "speak" || sub === "text") {
     r.interrupt();
     r.textOnly = sub === "text";
+    if (r.textOnly) r.modes.stop();
   }
   return reply("Updated. Use /hangout status to check.");
 }

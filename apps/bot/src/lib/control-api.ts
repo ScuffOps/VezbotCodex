@@ -74,6 +74,27 @@ export function startControlApiServer(client: BotClient) {
         return;
       }
 
+      if (url.pathname === "/api/eren/chat" && req.method === "POST") {
+        const key = process.env.EREN_CHAT_KEY;
+        if (!key || req.headers["x-eren-key"] !== key) {
+          writeJson(res, 401, { error: "Unauthorized" });
+          return;
+        }
+        const { rooms } = require("../../hangout/hangout.cjs");
+        const modes = rooms.get("1091629618307551282")?.modes;
+        if (modes?.reading) {
+          let raw = "";
+          req.setEncoding("utf8");
+          for await (const chunk of req) {
+            raw += chunk;
+            if (raw.length > 2048) { writeJson(res, 413, {}); return; }
+          }
+          modes.ingest(raw);
+        } else req.resume();
+        writeJson(res, 200, {ok:true});
+        return;
+      }
+
       if (url.pathname === "/api/scuffcast/kit" && req.method === "POST") {
         const result = await processClip(req);
         res.setHeader("Cache-Control","no-store");
