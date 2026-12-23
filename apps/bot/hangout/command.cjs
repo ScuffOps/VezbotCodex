@@ -1,4 +1,4 @@
-const { conversationModel } = require("./diagnostics.cjs");
+const { selectVoiceModel } = require("./diagnostics.cjs");
 const { voiceGuild } = require("./voice-client.cjs");
 const { Room, data, rooms } = require("./hangout.cjs");
 const V = require("@discordjs/voice");
@@ -28,7 +28,7 @@ async function execute(i) {
           ? (r.paused ? "paused" : "connected") +
             " • " +
             (r.textOnly ? "chat" : "voice + chat") +
-            " • " + conversationModel +
+            " • " + r.selection.model + "\nJoin test: " + r.selection.report +
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary()
@@ -71,6 +71,8 @@ async function execute(i) {
       const speaker = await voiceGuild(ch);
       if (!speaker.channels.cache.get(ch.id)?.permissionsFor(speaker.members.me)?.has([P.Connect, P.Speak]))
         return i.editReply("Voice bot needs Connect and Speak.");
+      const selection = await selectVoiceModel();
+      if (!selection.model) return i.editReply("No conversation model passed the join test. " + selection.report);
       await ch.send(
         "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including this VC chat via OpenAI. Replies may be spoken or typed. Anyone here can use /hangout pause or /hangout hush.",
       );
@@ -87,8 +89,8 @@ async function execute(i) {
       await V.entersState(c, V.VoiceConnectionStatus.Ready, 15000);
       if (!ch.members.has(i.user.id) || speaker.members.me.voice.channelId !== ch.id)
         throw Error();
-      rooms.set(g.id, new Room(ch, c, speaker.members.me.id));
-      return i.editReply("Connected to voice. No wake word needed. Speech is unverified. Use /hangout status for private diagnostics.");
+      rooms.set(g.id, new Room(ch, c, speaker.members.me.id, selection));
+      return i.editReply("Connected with " + selection.model + ". No wake word needed. Speech is unverified. Use /hangout status for private diagnostics.");
     } catch {
       if (c && c.state.status !== V.VoiceConnectionStatus.Destroyed)
         c.destroy();

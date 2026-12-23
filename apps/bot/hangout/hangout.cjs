@@ -49,7 +49,7 @@ function stereo(pcm) {
     b.fill(pcm.subarray(i, i + 2), i * 4, i * 4 + 8);
   return b;
 }
-const { Diagnostics, eventReason, conversationRequest, conversationModel, forbiddenReason } = require("./diagnostics.cjs");
+const { Diagnostics, eventReason, conversationRequest, modelOptions, forbiddenReason } = require("./diagnostics.cjs");
 const { Notes } = require("./notes.cjs");
 data.addSubcommandGroup(group => {
   group.setName("notes").setDescription("Private meeting recap for Veri");
@@ -62,7 +62,8 @@ data.addSubcommandGroup(group => {
   return group;
 });
 class Room {
-  constructor(channel, connection, speakerId = channel.client.user.id) {
+  constructor(channel, connection, speakerId = channel.client.user.id, selection) {
+    this.selection = selection;
     this.diagnostics = new Diagnostics();
     this.ch = channel;
     this.notes = new Notes(this);
@@ -384,9 +385,10 @@ class Room {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: conversationModel,
+          ...modelOptions(this.selection.model),
+          store: false,
           stream: true,
-          max_completion_tokens: 180,
+          max_completion_tokens: this.selection.model === "gpt-6.3-astra" ? 1536 : 180,
           messages: [
             {
               role: "system",

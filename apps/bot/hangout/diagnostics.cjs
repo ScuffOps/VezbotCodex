@@ -3,7 +3,59 @@ const { setTimeout: sleep } = require("node:timers/promises");
 
 // Closed vocabulary only. Never retain exception objects, URLs, headers,
 // bodies, identifiers, arbitrary event types or socket close reasons.
-const conversationModel = process.env.HANGOUT_MODEL || "gpt-4.1-mini";
+function modelOptions(model) {
+  if (model === "gpt-6.3-astra") return { model, reasoning_effort: "low" };
+  if (model === "gpt-6-luna") return { model, reasoning_effort: "none" };
+  return { model };
+}
+
+async function probe(model) {
+  const start = performance.now();
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        Authorization: "Bearer " + process.env.OPENAI_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...modelOptions(model),
+        store: false,
+        max_completion_tokens: 1024,
+        messages: [{ role: "user", content: "Reply with only: SAY The microphone is ready." }],
+      }),
+    });
+    if (!response.ok) {
+      const reason = response.status === 403 ? await forbiddenReason(response) : "http";
+      return { model, error: describe(reason, response.status) };
+    }
+    const reply = (await response.json()).choices?.[0];
+    if (reply?.finish_reason !== "stop" || !reply.message?.content?.trim()?.startsWith("SAY "))
+      return { model, error: "invalid reply" };
+    return { model, ms: Math.round(performance.now() - start) };
+  } catch {
+    return { model, error: "timeout or transport" };
+  }
+}
+
+async function selectVoiceModel() {
+  const candidates = process.env.HANGOUT_MODEL
+    ? [process.env.HANGOUT_MODEL]
+    : ["gpt-6.3-astra", "gpt-6-luna"];
+  const tests = await Promise.all(candidates.map(probe));
+  const passed = tests.filter(test => !test.error);
+  if (!passed.length && !process.env.HANGOUT_MODEL) {
+    const fallback = await probe("gpt-4.1-mini");
+    tests.push(fallback);
+    if (!fallback.error) passed.push(fallback);
+  }
+  // Prefer the flagship within a quarter second of the quickest successful reply.
+  const fastest = Math.min(...passed.map(test => test.ms));
+  const selected = passed.find(test => test.ms <= fastest + 250);
+  const report = tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
+  return { model: selected?.model, report };
+}
 
 async function forbiddenReason(response) {
   const data = await response.json().catch(() => null);
@@ -64,4 +116,4 @@ async function conversationRequest(options) {
   await sleep(250, undefined, { signal: options.signal });
   return fetch(url, options);
 }
-module.exports = { conversationModel, forbiddenReason, Diagnostics, eventReason, conversationRequest };
+module.exports = { modelOptions, selectVoiceModel, forbiddenReason, Diagnostics, eventReason, conversationRequest };
