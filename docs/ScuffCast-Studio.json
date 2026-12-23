@@ -1,0 +1,836 @@
+{
+  "name": "ScuffCast • review and publishing",
+  "nodes": [
+    {
+      "id": "97fb5162-d64f-4b94-9e22-230a1e3e894a",
+      "name": "Every five minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f5700d2e-34d9-4c62-9ff5-d9f0c4fdaada",
+      "name": "Find ready MP4s",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        200
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "'16zsXdM4GJ9GIC-bUnXGYvPQ727eXt4kv' in parents and trashed = false and mimeType = 'video/mp4' and not appProperties has { key='scuffcast' and value='claimed' } and not appProperties has { key='scuffcast' and value='submitted' }"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name,size,md5Checksum,parents,appProperties,mimeType)"
+            },
+            {
+              "name": "orderBy",
+              "value": "createdTime"
+            },
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "notes": "Google Drive",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "SCgdrive00000001",
+          "name": "Editors • connect Google Drive"
+        }
+      }
+    },
+    {
+      "id": "5fcb5fc4-305f-4404-9e51-a782823b8893",
+      "name": "Select new MP4",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const file=$input.first().json.files.find(f=>f.mimeType==='video/mp4'&&f.md5Checksum&&Number(f.size)>0&&Number(f.size)<=524288000&&!f.appProperties?.scuffcast);\n if(!file)return [];\n return [{json:{file}}];"
+      }
+    },
+    {
+      "id": "b1e55e0e-5ce8-4b85-846a-8ba235b561ca",
+      "name": "Claim before processing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        690,
+        200
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Select new MP4').first().json.file.id }}?fields=id,appProperties",
+        "method": "PATCH",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"appProperties\":{\"scuffcast\":\"claimed\"}}"
+      },
+      "notes": "Google Drive",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "SCgdrive00000001",
+          "name": "Editors • connect Google Drive"
+        }
+      }
+    },
+    {
+      "id": "2b86c9bd-2081-43b1-9e2d-3233d72e0ef3",
+      "name": "Download private video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        200
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 150000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Select new MP4').first().json.file.id }}?alt=media"
+      },
+      "notes": "Google Drive",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "SCgdrive00000001",
+          "name": "Editors • connect Google Drive"
+        }
+      }
+    },
+    {
+      "id": "9171248d-5bb1-43e1-ba4f-66f6121726f3",
+      "name": "Generate platform copy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1150,
+        200
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 600000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://vezbotcodex-production.up.railway.app/api/scuffcast/kit",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "X-Drive-Id",
+              "value": "={{ $('Select new MP4').first().json.file.id }}"
+            },
+            {
+              "name": "X-Drive-MD5",
+              "value": "={{ $('Select new MP4').first().json.file.md5Checksum }}"
+            }
+          ]
+        }
+      },
+      "notes": "Postiz",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCpostiz00000001",
+          "name": "Postiz • add API key"
+        }
+      }
+    },
+    {
+      "id": "ed9a3c0a-62f4-4560-9e0e-9c5553afd536",
+      "name": "Check approvals",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bb192398-93fd-4c21-a516-4dd39df033a4",
+      "name": "Channels and mode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const config={\n   mode:'draft',\n   ids:{youtube:'',tiktok:'',instagram:'',x:'',bluesky:''},\n   reviewedSettings:false,\n   instagramStandalone:false,\n   madeForKids:'no', syntheticVideo:false, paidPartnership:false,\n   tiktok:{privacy_level:'PUBLIC_TO_EVERYONE',duet:false,stitch:false,comment:true,autoAddMusic:'no',brand_content_toggle:false,brand_organic_toggle:false}\n };\n if(!Object.values(config.ids).some(Boolean))return [];if(!['draft','now'].includes(config.mode)||config.mode==='now'&&!config.reviewedSettings)throw Error('Confirm publishing settings');return [{json:{config}}];"
+      }
+    },
+    {
+      "id": "808a3d30-f1e8-4d7f-80d5-e5ad2aab7b96",
+      "name": "Take approved copy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "http://vezbotcodex.railway.internal:8080/studio/outbox",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "notes": "Vezbot",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCbridge00000001",
+          "name": "Vezbot • ScuffCast"
+        }
+      }
+    },
+    {
+      "id": "0f0f247a-8bb3-4d11-ac0f-3a48c6df6350",
+      "name": "Only approved clips",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        690,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const item=$input.first().json;return item.empty?[]:[{json:item}];"
+      }
+    },
+    {
+      "id": "6bbc42d6-c275-4627-8834-85b00b9147c4",
+      "name": "Check file version",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.id }}?fields=id,parents,md5Checksum,trashed",
+        "sendQuery": false
+      },
+      "notes": "Google Drive",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "SCgdrive00000001",
+          "name": "Editors • connect Google Drive"
+        }
+      }
+    },
+    {
+      "id": "73702d76-dba6-40a8-b775-6cddc7697da6",
+      "name": "Reject modified media",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1150,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const f=$input.first().json;if(f.trashed||!f.parents.includes('16zsXdM4GJ9GIC-bUnXGYvPQ727eXt4kv')||f.md5Checksum!==$('Take approved copy').first().json.checksum)throw Error('Media moved or changed. Review again.');return [{json:f}]"
+      }
+    },
+    {
+      "id": "26051193-5b60-43c3-bb02-56c9872aee41",
+      "name": "Fetch approved MP4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 150000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.id }}?alt=media"
+      },
+      "notes": "Google Drive",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "SCgdrive00000001",
+          "name": "Editors • connect Google Drive"
+        }
+      }
+    },
+    {
+      "id": "5fbd4a00-7491-4488-9e14-bfd0051c9253",
+      "name": "Send video to Postiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1610,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 300000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://api.postiz.com/public/v1/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        }
+      },
+      "notes": "Postiz",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCpostiz00000001",
+          "name": "Postiz • add API key"
+        }
+      }
+    },
+    {
+      "id": "b0fc4d86-4e6e-4007-9243-79abac07380d",
+      "name": "Build platform posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const {config:c}=$('Channels and mode').first().json;\n const copy=$('Take approved copy').first().json.copy;\n const media=$input.first().json;\n if(!media.id||!media.path)throw Error('Missing Postiz media');\n const posts=[];\n function field(k){if(!copy[k])throw Error('Review missing or clipped '+k);return copy[k]}\n function post(channel,caption,settings){\n  if(!c.ids[channel])return;\n  posts.push({integration:{id:c.ids[channel]},value:[{content:field(caption),image:[{id:media.id,path:media.path}]}],settings:{__type:channel,...settings}});\n }\n if(c.ids.youtube)post('youtube','YouTube • Description',{title:field('YouTube • Search title'),type:'public',selfDeclaredMadeForKids:c.madeForKids,made_with_ai:c.syntheticVideo,tags:field('YouTube • Tags').split(',').map(x=>x.trim()).filter(Boolean).map(value=>({label:value,value}))});\n if(c.ids.tiktok)post('tiktok','TikTok • Caption',{title:field('TikTok • Cover'),...c.tiktok,brand_content_toggle:c.paidPartnership,video_made_with_ai:c.syntheticVideo,content_posting_method:'DIRECT_POST'});\n post('instagram','Instagram • Reel caption',{__type:c.instagramStandalone?'instagram-standalone':'instagram',post_type:'post',is_trial_reel:false,collaborators:[],made_with_ai:c.syntheticVideo,paid_partnership:c.paidPartnership});\n post('x','X • Post',{who_can_reply_post:'everyone',community:'',made_with_ai:c.syntheticVideo,paid_partnership:c.paidPartnership});\n post('bluesky','Bluesky • Post',{});\n if(!posts.length||new Set(posts.map(p=>p.integration.id)).size!==posts.length)throw Error('Check connected account IDs.');\n return [{json:{type:c.mode,date:new Date().toISOString(),shortLink:false,tags:[],posts}}];"
+      }
+    },
+    {
+      "id": "412c64a4-105e-4257-9ad9-715655053f60",
+      "name": "Submit to Postiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2070,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://api.postiz.com/public/v1/posts",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}"
+      },
+      "notes": "Postiz",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCpostiz00000001",
+          "name": "Postiz • add API key"
+        }
+      }
+    },
+    {
+      "id": "488dfb7b-71c0-4164-bd5b-bd621130d163",
+      "name": "Check receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const submitted=$input.all().flatMap(i=>Array.isArray(i.json)?i.json:[i.json]);\n const expected=$('Build platform posts').first().json.posts;\n if(!expected.every(p=>submitted.some(r=>r.integration===p.integration.id&&r.postId)))throw Error('Check Postiz for partial results before any retry. File remains claimed.');\n return [{json:{posts:submitted.map(r=>({postId:r.postId,integration:r.integration}))}}];"
+      }
+    },
+    {
+      "id": "64eeb609-e11e-431b-83a3-5878b0b28bcd",
+      "name": "Record Postiz IDs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2530,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "http://vezbotcodex.railway.internal:8080/studio/receipt",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {id:$('Take approved copy').first().json.id,posts:$json.posts} }}"
+      },
+      "notes": "Vezbot",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCbridge00000001",
+          "name": "Vezbot • ScuffCast"
+        }
+      }
+    },
+    {
+      "id": "fb8d3f03-c2b6-43be-b26b-29bae52ba1c3",
+      "name": "Mark submitted",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2760,
+        520
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Take approved copy').first().json.id }}?fields=id,appProperties",
+        "method": "PATCH",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"appProperties\":{\"scuffcast\":\"submitted\"}}"
+      },
+      "notes": "Google Drive",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "SCgdrive00000001",
+          "name": "Editors • connect Google Drive"
+        }
+      }
+    },
+    {
+      "id": "57edeb7f-0572-47f7-9b0b-b4589d043004",
+      "name": "Every thirty minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        830
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9603c146-2ca1-4280-8e51-bddf11c77533",
+      "name": "Check published URLs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        230,
+        830
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "https://api.postiz.com/public/v1/posts",
+        "sendBody": false,
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "startDate",
+              "value": "={{ $now.minus({days:60}).toUTC().toISO() }}"
+            },
+            {
+              "name": "endDate",
+              "value": "={{ $now.plus({days:1}).toUTC().toISO() }}"
+            }
+          ]
+        }
+      },
+      "notes": "Postiz",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCpostiz00000001",
+          "name": "Postiz • add API key"
+        }
+      }
+    },
+    {
+      "id": "043a9adb-e6ac-4b00-ae14-0011845e2f90",
+      "name": "Update live links",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        830
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "http://vezbotcodex.railway.internal:8080/studio/status",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {posts:$json.posts.filter(p=>p.state==='PUBLISHED' && p.releaseURL).map(p=>({id:p.id,state:p.state,releaseURL:p.releaseURL}))} }}"
+      },
+      "notes": "Vezbot",
+      "notesInFlow": true,
+      "retryOnFail": false,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "SCbridge00000001",
+          "name": "Vezbot • ScuffCast"
+        }
+      }
+    },
+    {
+      "id": "7957bfbf-0320-4d55-a785-f6a7a45b7576",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Setup",
+      "position": [
+        -50,
+        -225
+      ],
+      "parameters": {
+        "width": 1500,
+        "height": 300,
+        "color": 5,
+        "content": "## ScuffCast ⟡ Veri + Rex\n1. Connect Editors Google Drive OAuth and set Postiz Authorization to your raw API key. The Vezbot credential is preconfigured.\n2. Enter only your intended Postiz channel IDs in Channels and mode. Test one approved MP4 with mode draft.\n3. In Discord use /scuffcast dashboard:true to edit. Veri approves Drive clips. Review audience and disclosures before switching to now with reviewedSettings true.\n4. Moving or changing media stops submission. A claimed or sending job needs review before retrying. Verify Postiz before resubmitting.\n5. The bottom path tracks confirmed Postiz links for up to 60 days. Never treats submission as publication."
+      }
+    }
+  ],
+  "connections": {
+    "Every five minutes": {
+      "main": [
+        [
+          {
+            "node": "Find ready MP4s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find ready MP4s": {
+      "main": [
+        [
+          {
+            "node": "Select new MP4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select new MP4": {
+      "main": [
+        [
+          {
+            "node": "Claim before processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim before processing": {
+      "main": [
+        [
+          {
+            "node": "Download private video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download private video": {
+      "main": [
+        [
+          {
+            "node": "Generate platform copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check approvals": {
+      "main": [
+        [
+          {
+            "node": "Channels and mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channels and mode": {
+      "main": [
+        [
+          {
+            "node": "Take approved copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take approved copy": {
+      "main": [
+        [
+          {
+            "node": "Only approved clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only approved clips": {
+      "main": [
+        [
+          {
+            "node": "Check file version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check file version": {
+      "main": [
+        [
+          {
+            "node": "Reject modified media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject modified media": {
+      "main": [
+        [
+          {
+            "node": "Fetch approved MP4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch approved MP4": {
+      "main": [
+        [
+          {
+            "node": "Send video to Postiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send video to Postiz": {
+      "main": [
+        [
+          {
+            "node": "Build platform posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build platform posts": {
+      "main": [
+        [
+          {
+            "node": "Submit to Postiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit to Postiz": {
+      "main": [
+        [
+          {
+            "node": "Check receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check receipt": {
+      "main": [
+        [
+          {
+            "node": "Record Postiz IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Postiz IDs": {
+      "main": [
+        [
+          {
+            "node": "Mark submitted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every thirty minutes": {
+      "main": [
+        [
+          {
+            "node": "Check published URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check published URLs": {
+      "main": [
+        [
+          {
+            "node": "Update live links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Los_Angeles",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "id": "ScuffCastEditor1"
+}

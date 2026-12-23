@@ -13,9 +13,19 @@ import { draft, kit } from "../../services/scuffcast-copy.service";
 export const data = new SlashCommandBuilder()
   .setName("scuffcast")
   .setDescription(
-    "Create private posting drafts. Sends audio and text to OpenAI. Never posts.",
+    "Create a clip kit or open the studio. Sends audio and text to OpenAI.",
   )
   .setDMPermission(false)
+  .addBooleanOption((o) =>
+    o.setName("dashboard").setDescription("Open the shared Veri + Rex editor"),
+  )
+  .addBooleanOption((o) =>
+    o
+      .setName("review")
+      .setDescription(
+        "Share this draft, captions and thumbnails in the Veri + Rex studio",
+      ),
+  )
   .addBooleanOption((o) =>
     o
       .setName("setup")
@@ -82,6 +92,14 @@ export async function execute(i: ChatInputCommandInteraction): Promise<void> {
           !(await i.guild.members.fetch(cfg.owner).catch(() => null))))
   )
     return deny("ScuffCast is restricted to configured editors.");
+  const studio = require("../../../scuffcast/studio.cjs");
+  if (i.options.getBoolean("dashboard"))
+    return deny(
+      "Open your [private editing dashboard](" +
+        studio.ticket(i.user.id) +
+        "). Single use, expires in two minutes. Keep this link private.",
+    );
+  const review = i.options.getBoolean("review") ? {} : undefined;
   if (!cfg.apiKey) return deny("The bot needs an OpenAI key.");
   if (busy) return deny("One clip is processing. Try again shortly.");
   const file = i.options.getAttachment("file");
@@ -102,7 +120,7 @@ export async function execute(i: ChatInputCommandInteraction): Promise<void> {
     await i.deferReply({ ephemeral: true });
     let transcript: string;
     try {
-      transcript = await transcribe(source, cfg);
+      transcript = await transcribe(source, cfg, review);
     } catch (e) {
       await i.editReply(
         e instanceof UserError
@@ -113,10 +131,24 @@ export async function execute(i: ChatInputCommandInteraction): Promise<void> {
     }
     let files;
     try {
-      files = kit(
-        await draft(transcript, i.options.getString("notes") ?? "", cfg.apiKey),
+      const copy = await draft(
         transcript,
+        i.options.getString("notes") ?? "",
+        cfg.apiKey,
       );
+      files = kit(copy, transcript);
+      if (review) {
+        try {
+          await studio.add(copy, transcript, review);
+        } catch {
+          await i.editReply({
+            content:
+              "Saved the local kit but shared review failed. Check the dashboard before retrying.",
+            files,
+          });
+          return;
+        }
+      }
     } catch {
       await i.editReply({
         content: "Drafting failed. Your transcript is attached.",
@@ -127,8 +159,9 @@ export async function execute(i: ChatInputCommandInteraction): Promise<void> {
       return;
     }
     await i.editReply({
-      content:
-        "⟡ ScuffCast • Only you can see this reply. Rex gets YouTube + TikTok. Send Veri the remaining drafts. The HTML contains everything. Nothing was posted.",
+      content: review
+        ? "Shared with the Veri + Rex dashboard. Open /scuffcast dashboard:true to edit."
+        : "⟡ ScuffCast • Only you can see this reply. Rex gets YouTube + TikTok. Send Veri the remaining drafts. The HTML contains everything. Nothing was posted.",
       files,
     });
   } finally {

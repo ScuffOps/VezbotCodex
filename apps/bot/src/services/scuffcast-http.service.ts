@@ -28,8 +28,29 @@ export async function processClip(req: IncomingMessage) {
     return { status: 413, body: { error: "Too large" } };
   active = true;
   try {
-    const transcript = await transcribe(req, { hosts: [], apiKey });
+    const id = req.headers["x-drive-id"];
+    const checksum = req.headers["x-drive-md5"];
+    if (
+      id &&
+      (typeof id !== "string" ||
+        !/^[\w-]{10,150}$/.test(id) ||
+        typeof checksum !== "string" ||
+        !/^[0-9a-f]{32}$/i.test(checksum))
+    )
+      return { status: 400, body: { error: "Invalid file metadata" } };
+    const review = id ? {} : undefined;
+    const transcript = await transcribe(req, { hosts: [], apiKey }, review);
     const copy = await draft(transcript, "", apiKey);
+    if (id) {
+      await require("../../scuffcast/studio.cjs").add(
+        copy,
+        transcript,
+        review,
+        id,
+        checksum,
+      );
+      return { status: 200, body: { id, review: true } };
+    }
     return { status: 200, body: { copy, transcript } };
   } catch (e) {
     return {

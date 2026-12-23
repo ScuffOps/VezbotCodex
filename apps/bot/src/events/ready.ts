@@ -37,6 +37,7 @@ export async function execute(client: BotClient): Promise<void> {
     })().catch(()=>logger.warn("ScuffCast membership check unavailable"));
   }
 
+  void require("../../scuffcast/studio.cjs").start(client).catch(()=>logger.warn("ScuffCast review unavailable"));
   // Set bot presence
   client.user?.setPresence({
     activities: [

@@ -120,6 +120,10 @@ export function startControlApiServer(client: BotClient) {
         return;
       }
 
+      if (url.pathname === "/studio" || url.pathname.startsWith("/studio/")) {
+        await require("../../scuffcast/studio.cjs").handle(req,res,url);
+        return;
+      }
       if (url.pathname === "/api/scuffcast/kit" && req.method === "POST") {
         const result = await processClip(req);
         res.setHeader("Cache-Control","no-store");
@@ -203,4 +207,3 @@ export function startControlApiServer(client: BotClient) {
 
   return server;
 }
-

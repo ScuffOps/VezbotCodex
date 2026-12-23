@@ -207,6 +207,7 @@ export async function extract(input: string, output: string) {
 export async function transcribe(
   source: Source | import("node:http").IncomingMessage,
   cfg: Settings,
+  review?: Record<string, unknown>,
 ) {
   const dir = await mkdtemp(join(tmpdir(), "scuffcast-"));
   try {
@@ -228,7 +229,14 @@ export async function transcribe(
     } else await download(source, cfg, input);
     const wav = await extract(input, join(dir, "audio.wav"));
     const form = new FormData();
-    form.set("model", "gpt-4o-mini-transcribe");
+    form.set("model", review ? "whisper-1" : "gpt-4o-mini-transcribe");
+    if (review) {
+      form.set("response_format", "verbose_json");
+      form.append("timestamp_granularities[]", "segment");
+      review["qc"] = await require("../../scuffcast/media.cjs")
+        .inspect(input, dir)
+        .catch(() => ({ warnings: ["Video checks unavailable"], frames: [] }));
+    }
     form.set(
       "file",
       new Blob([new Uint8Array(wav)], { type: "audio/wav" }),
@@ -245,7 +253,14 @@ export async function transcribe(
       throw new UserError(
         "Transcription failed. Check API access and billing.",
       );
-    const result = (await r.json()) as { text?: string };
+    const result = (await r.json()) as {
+      text?: string;
+      segments?: { start: number; end: number; text: string }[];
+    }; // segment-level captions
+    if (review)
+      review["segments"] = (result.segments ?? []).map(
+        ({ start, end, text }) => ({ start, end, text }),
+      );
     if (!result.text?.trim())
       throw new UserError("No speech detected. Try a clearer audio track.");
     return result.text.trim();

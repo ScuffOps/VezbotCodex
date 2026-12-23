@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>ScuffCast • editor</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #111327;
+      color: #f9f4ee;
+      font: 15px/1.5 system-ui;
+    }
+    header,
+    footer,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 16px 4%;
+      border-bottom: 1px solid #363954;
+      background: #181b34;
+    }
+    header svg {
+      width: 43px;
+    }
+    header strong {
+      font-size: 22px;
+      letter-spacing: -1px;
+    }
+    .end {
+      margin-left: auto;
+    }
+    main {
+      max-width: 1240px;
+      margin: auto;
+      padding: 32px 4% 120px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 24px;
+    }
+    aside,
+    section {
+      min-width: 0;
+    }
+    article,
+    details {
+      border: 1px solid #373954;
+      background: #1b1e39;
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: bold;
+    }
+    h1 {
+      font: normal 34px/1.2 Georgia;
+      margin: 12px 0 22px;
+      overflow-wrap: anywhere;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 0 0 10px;
+    }
+    small,
+    .tag {
+      font: 600 11px system-ui;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #acaed1;
+    }
+    .tag {
+      background: #263e47;
+      color: #a7eee2;
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    p,
+    output {
+      color: #c4c7e0;
+    }
+    a {
+      color: #b5ecd9;
+      text-underline-offset: 4px;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      border: 1px solid #474c6e;
+      color: inherit;
+      border-radius: 10px;
+      background: #272b4c;
+      padding: 9px 14px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    button.on {
+      background: #414570;
+      border-color: #9887e2;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .primary {
+      background: #d5c5ff;
+      color: #201735;
+      font-weight: bold;
+    }
+    .primary:hover {
+      background: #ebdfff;
+    }
+    input,
+    textarea,
+    select {
+      background: #101328;
+      width: 100%;
+      resize: vertical;
+    }
+    textarea {
+      margin: 8px 0 14px;
+      display: block;
+    }
+    label {
+      font-weight: 600;
+    }
+    nav {
+      margin-bottom: 16px;
+      gap: 6px;
+    }
+    nav button {
+      font-size: 13px;
+      padding: 7px 12px;
+    }
+    .copy {
+      font-size: 12px;
+      padding: 4px 10px;
+    }
+    footer {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+      background: #181a33fa;
+      border-top: 1px solid #464762;
+      padding: 14px 4%;
+    }
+    #message {
+      flex: 1;
+      font-size: 14px;
+    }
+    #clip {
+      max-width: 500px;
+    }
+    #frames {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    img {
+      width: 100%;
+      border-radius: 8px;
+      display: block;
+      margin-bottom: 6px;
+    }
+    #frames a {
+      text-align: center;
+      font-size: 12px;
+    }
+    #warnings {
+      color: #ffcd9c;
+    }
+    #results {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .welcome {
+      max-width: 640px;
+      margin: 10vh auto;
+      padding: 36px;
+    }
+    .welcome code {
+      display: block;
+      background: #111327;
+      color: #c7bbff;
+      padding: 16px;
+      border-radius: 12px;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible {
+      outline: 2px solid #b2f1de;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 760px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      section {
+        grid-row: 1;
+      }
+      main {
+        padding: 20px 4% 170px;
+      }
+      header small {
+        display: none;
+      }
+      h1 {
+        font-size: 28px;
+      }
+      #message {
+        min-width: 100%;
+      }
+      footer button {
+        font-size: 13px;
+      }
+      #clip {
+        max-width: 100%;
+      }
+    }
+  </style>
+  <header>
+    <svg viewBox="0 0 56 56" aria-hidden="true">
+      <path
+        fill="#c2aff9"
+        d="M4 4 22 15H34L52 4 47 29 51 34 28 53 5 34 9 29Z"
+      />
+      <path
+        fill="#262043"
+        d="m12 15 12 8-9 1zm32 0-12 8 9 1zM12 31l11 2 2 6zm32 0-11 2-2 6zM24 43h8l-4 4z"
+      />
+      <path fill="#fff6cb" d="m28 17 4 10-4 5-4-5z" /></svg
+    ><strong>ScuffCast</strong><small> / content studio</small
+    ><span class="end tag" id="role">private</span>
+  </header>
+  <main>
+    <article id="empty" class="welcome">
+      <small>VERI + REX　 /　 EDITOR ACCESS</small>
+      <h1 id="headline">Open your editing desk</h1>
+      <p id="intro">In Discord, ask Vezbot for a two-minute sign-in link.</p>
+      <code id="cmd">/scuffcast dashboard:true</code>
+    </article>
+    <div id="desk" hidden>
+      <div class="row">
+        <select id="clip" aria-label="Choose clip"></select
+        ><button id="load">Refresh</button
+        ><span id="state" class="end tag"></span>
+      </div>
+      <h1 id="title"></h1>
+      <div class="grid">
+        <aside>
+          <article>
+            <h2>Quality check</h2>
+            <p id="spec"></p>
+            <p id="warnings"></p>
+            <a id="drive" target="_blank" rel="noopener">Preview in Drive ↗</a>
+          </article>
+          <article>
+            <h2>Thumbnail frames</h2>
+            <div id="frames"></div>
+          </article>
+          <article>
+            <h2>Timed captions</h2>
+            <div class="row" id="caps"></div>
+          </article>
+          <article>
+            <label for="due">Forum reminder</label>
+            <p>Use your local time. Clear to turn off.</p>
+            <input type="datetime-local" id="due" />
+          </article>
+          <article>
+            <h2>Published links</h2>
+            <div id="links"></div>
+            <button id="manual">Record manual post</button>
+          </article>
+        </aside>
+        <section>
+          <nav id="nav"></nav>
+          <article id="fields"></article>
+          <details>
+            <summary>Search research</summary>
+            <p>
+              Searches the web using the saved search phrase. Keep private
+              details out of it. Uses your OpenAI API.
+            </p>
+            <button id="search">Research topic ↗</button>
+            <p id="results"></p>
+          </details>
+          <details>
+            <summary>Source transcript</summary>
+            <p id="transcript"></p>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer hidden id="bar">
+    <span id="message" role="status"></span><button id="all">Copy all</button
+    ><button id="save">Save edits</button
+    ><button class="primary" id="approve">Approve for queue</button>
+  </footer>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      message = (s) => ($("message").textContent = s);
+    let rec,
+      owner,
+      dirty = false,
+      tab = "YouTube",
+      lock = false;
+    const item = (path) =>
+      "/studio/" + path + "?id=" + encodeURIComponent(rec.id);
+    function el(tag, text, cls) {
+      const v = document.createElement(tag);
+      if (text !== undefined) v.textContent = text;
+      if (cls) v.className = cls;
+      return v;
+    }
+    async function api(path, data) {
+      const r = await fetch(
+        path,
+        data
+          ? {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            }
+          : {},
+      );
+      if (!r.ok)
+        throw Error(
+          {
+            401: "Get a fresh Discord link. Copy unsaved text first.",
+            409: "Newer revision or locked job. Copy your changes, then refresh.",
+            422: "A field is too long. Shorten it before saving.",
+            429: "Please wait a moment.",
+          }[r.status] ||
+            "Could not complete that request. Check your fields and try again.",
+        );
+      return r.json();
+    }
+    function anchor(text, href) {
+      let a = el("a", text);
+      a.href = href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      return a;
+    }
+    function changed() {
+      dirty = true;
+      message("Unsaved changes • saving returns this clip to review");
+    }
+    async function copy(s) {
+      try {
+        await navigator.clipboard.writeText(s);
+        message("Copied ✓");
+      } catch {
+        message("Select the text and press Ctrl/Cmd+C");
+      }
+    }
+    function fields() {
+      const d = rec.doc;
+      $("fields").replaceChildren();
+      $("nav").replaceChildren();
+      const groups = [
+        "SEO",
+        "YouTube",
+        "TikTok",
+        "Instagram",
+        "X",
+        "Twitch",
+        "Bluesky",
+      ];
+      groups.forEach((g) => {
+        const b = el("button", g, g === tab ? "on" : "");
+        b.onclick = () => {
+          tab = g;
+          fields();
+        };
+        $("nav").append(b);
+      });
+      for (const [k, v] of Object.entries(d.copy)) {
+        const parts = k.split(" • ");
+        if ((parts.length === 1 ? "SEO" : parts[0]) !== tab) continue;
+        const row = el("div", undefined, "row"),
+          t = el("textarea"),
+          l = el("label", parts.at(-1)),
+          count = el("output", Array.from(v).length + " chars", "end"),
+          b = el("button", "Copy", "copy");
+        t.id = l.htmlFor = "field" + $("fields").childElementCount;
+        t.rows = Math.min(12, Math.max(2, Math.ceil(v.length / 65) + 1));
+        t.value = v;
+        t.readOnly = lock;
+        t.oninput = () => {
+          d.copy[k] = t.value;
+          count.textContent = Array.from(t.value).length + " chars";
+          changed();
+        };
+        b.onclick = () => copy(t.value);
+        row.append(l, count, b);
+        $("fields").append(row, t);
+      }
+    }
+    function render() {
+      const d = rec.doc,
+        q = d.qc;
+      lock = !["Review", "Approved"].includes(d.state);
+      $("state").textContent = d.state;
+      $("title").textContent = d.copy["YouTube • Search title"];
+      $("transcript").textContent = d.transcript;
+      $("save").disabled = lock;
+      $("approve").hidden =
+        lock || !owner || !d.driveId || d.state === "Approved";
+      $("manual").hidden =
+        !owner || !["Review", "Sending", "Submitted"].includes(d.state);
+      $("spec").textContent = q.width
+        ? [
+            q.width + " × " + q.height,
+            q.seconds.toFixed(1) + "s",
+            q.peak ? q.peak + " dB peak" : "",
+          ].join(" · ")
+        : "Video unavailable";
+      $("warnings").textContent =
+        q.warnings.join(" • ") || "No automatic flags. Check the final cut.";
+      $("drive").hidden = !d.driveId;
+      $("drive").href =
+        "https://drive.google.com/file/d/" + d.driveId + "/view";
+      $("frames").replaceChildren();
+      for (const f of q.frames) {
+        const a = anchor(f.at + "s ↓", "data:image/jpeg;base64," + f.jpg);
+        a.download = "frame-" + f.at + ".jpg";
+        const img = el("img");
+        img.src = a.href;
+        img.alt = "Frame at " + f.at + " seconds";
+        a.prepend(img);
+        $("frames").append(a);
+      }
+      if (!q.frames.length) $("frames").textContent = "No frames extracted.";
+      $("caps").replaceChildren();
+      if (d.segments?.length)
+        for (const ext of ["srt", "vtt"])
+          $("caps").append(
+            anchor(ext.toUpperCase() + " ↓", item("captions") + "&type=" + ext),
+          );
+      else $("caps").textContent = "No timed segments.";
+      $("links").replaceChildren();
+      (d.posts || [])
+        .filter((p) => p.url)
+        .forEach((p, i) =>
+          $("links").append(
+            anchor("View post " + (i + 1) + " ↗", p.url),
+            el("br"),
+          ),
+        );
+      $("results").textContent = "";
+      $("due").disabled = lock;
+      $("due").value = d.remind
+        ? new Date(d.remind - new Date(d.remind).getTimezoneOffset() * 60000)
+            .toISOString()
+            .slice(0, 16)
+        : "";
+      fields();
+      dirty = false;
+      message("Revision " + rec.rev + (d.by ? " • saved by " + d.by : ""));
+    }
+    async function openClip(id) {
+      if (dirty && !confirm("Discard unsaved edits?")) {
+        $("clip").value = rec.id;
+        return;
+      }
+      const data = await api("/studio/list");
+      owner = data.owner;
+      $("role").textContent = owner ? "Veri" : "Rex";
+      const empty = !data.items.length;
+      $("empty").hidden = !empty;
+      $("desk").hidden = $("bar").hidden = empty;
+      if (empty) {
+        $("headline").textContent = "Your queue is clear";
+        $("intro").textContent =
+          "To start a shared review, attach a clip in Discord and enable review. Refresh here after processing.";
+        $("cmd").textContent = "/scuffcast file: [your clip] review:true";
+        return;
+      }
+      $("clip").replaceChildren();
+      data.items.forEach((i) =>
+        $("clip").append(new Option(i.state + " · " + i.title, i.id)),
+      );
+      if (id) $("clip").value = id;
+      rec = await api("/studio/item?id=" + encodeURIComponent($("clip").value));
+      render();
+    }
+    async function save(action) {
+      const d = rec.doc;
+      if (
+        action === "approve" &&
+        !confirm(
+          "Release this version to n8n? It can publish publicly if configured for live posting.",
+        )
+      )
+        return;
+      const url =
+        action === "manual" ? prompt("Published URL for this clip") : undefined;
+      if (action === "manual" && !url) return;
+      const remind = $("due").value ? new Date($("due").value).getTime() : null;
+      try {
+        const response = await api(item("save"), {
+          action,
+          url,
+          remind,
+          rev: rec.rev,
+          copy: d.copy,
+        });
+        dirty = false;
+        await openClip(rec.id);
+        message("Saved • " + response.state);
+      } catch (e) {
+        message(e.message);
+      }
+    }
+    $("search").onclick = async () => {
+      if (dirty) return message("Save the new search phrase first.");
+      $("results").textContent = "Checking live sources…";
+      try {
+        const r = await api(item("research"), { rev: rec.rev });
+        $("results").textContent = r.text + "\n";
+        r.links.forEach((x, i) =>
+          $("results").append(anchor("Source " + (i + 1) + " ↗ ", x)),
+        );
+      } catch {
+        $("results").textContent =
+          "No verified search results. Try again later.";
+      }
+    };
+    $("save").onclick = () => save("save");
+    $("approve").onclick = () => save("approve");
+    $("manual").onclick = () => save("manual");
+    $("due").onchange = changed;
+    $("clip").onchange = $("load").onclick = () =>
+      openClip($("clip").value).catch((e) => message(e.message));
+    $("all").onclick = () =>
+      copy(
+        Object.entries(rec.doc.copy)
+          .map(([k, v]) => k + "\n" + v)
+          .join("\n\n"),
+      );
+    window.onbeforeunload = (e) => {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    (async () => {
+      const token = location.hash.slice(1);
+      history.replaceState(null, "", "/studio");
+      if (token) await api("/studio/login", { token });
+      await openClip();
+    })().catch((e) => ($("intro").textContent = e.message));
+  </script>
+</html>
