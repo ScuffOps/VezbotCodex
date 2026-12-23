@@ -75,7 +75,7 @@ export function startControlApiServer(client: BotClient) {
       }
 
       if (url.pathname === "/api/eren/chat" && req.method === "POST") {
-        const key = process.env.EREN_CHAT_KEY;
+        const key = process.env["EREN_CHAT_KEY"];
         if (!key || req.headers["x-eren-key"] !== key) {
           writeJson(res, 401, { error: "Unauthorized" });
           return;
