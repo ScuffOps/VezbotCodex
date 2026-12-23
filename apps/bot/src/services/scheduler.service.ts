@@ -19,6 +19,12 @@ export function startScheduler(client: Client): () => void {
         if (stopped) break;
         const claim = await prisma.reminder.updateMany({ where: { ...where, id: reminder.id }, data: { claimedAt: new Date(), attempts: { increment: 1 } } });
         if (!claim.count) continue;
+        // A failed DM may retry, but never replay a reminder in voice on retry.
+        if (reminder.id.startsWith("vc1_") && reminder.attempts === 0) {
+          void Promise.resolve().then(() =>
+            require("../../hangout/reminders.cjs").announce(reminder, require("../../hangout/hangout.cjs").rooms)
+          ).catch(() => log.warn("Voice reminder unavailable"));
+        }
         try {
           const payload = { content: `Reminder for <@${reminder.userId}>\n${reminder.message}`, allowedMentions: { parse: [] as [], users: [reminder.userId] }, nonce: reminder.id, enforceNonce: true };
           if (reminder.channelId) {

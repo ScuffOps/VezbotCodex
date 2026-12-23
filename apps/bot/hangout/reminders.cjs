@@ -28,7 +28,8 @@ function number(s){
 function parse(words,now=Date.now()){
   const start=words.trim().match(/^(?:hey[ ,]+)?(?:(?:daddy )?(?:eren|erin|aaron)[ ,.!]+)?(?:(?:can|could|would) you )?(?:please )?(?:remind me|set (?:me )?a reminder)\b[ ,]*(.*)$/i);
   if(!start)return;
-  let body=start[1].replace(/[.!?]+$/,"").replace(/\b([ap])\.?m\.?/ig,"$1m").trim();
+  const privateOnly=/^(?:privately|in private)\b/i.test(start[1]);
+  let body=start[1].replace(/^(?:privately|in private|out loud|aloud)[ ,]+/i,"").replace(/[.!?]+$/,"").replace(/\b([ap])\.?m\.?/ig,"$1m").trim();
   if(/\b(?:every|daily|weekly|next|EST|EDT|CST|CDT|MST|MDT|UTC|GMT|eastern|central|mountain|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(body))return {error:hint};
   const relative=/\bin (half an hour|a quarter of an hour|(?:\d+|(?:twenty|thirty|forty|fifty)[ -]\w+|[a-z]+) (?:minutes?|mins?|hours?|hrs?|days?))\b/ig;
   const fixed=/\b(?:(today|tomorrow) )?(?:at|for) (noon|midnight|\d{1,2}|[a-z]+)(?::(\d\d)| (fifteen|thirty|forty-five|\d\d))?(?:\s*([ap])\s*m)?(?: (?:pacific(?: time)?|p[ds]?t))?(?: (today|tomorrow))?\b/ig;
@@ -51,15 +52,18 @@ function parse(words,now=Date.now()){
   if(/\band (?:a half|(?:\w+ ){1,2}(?:hours?|minutes?))\b/i.test(body))return {error:hint};
   const message=body.replace(m[0]," ").replace(/^[ ,]*(?:to |about |that )?/i,"").replace(/[ ,]+$/,"").trim();
   if(/\b(?:in|at) \d|\d:\d|\d(?:am|pm)\b/i.test(message) || !message || message.length>500 || /\b(?:today|tomorrow|and \d+ (?:hours?|minutes?)|and a half|pm)\b/i.test(message))return {error:hint};
-  return {message,remindAt:new Date(at),timezone};
+  return {message,remindAt:new Date(at),timezone,privateOnly};
 }
 async function save(room,id,request){
   let reply=request.error;
   if(!reply){
     try{
-      await require("@vezbot/database").prisma.reminder.create({data:{userId:id,...request}});
+      const {privateOnly,...data}=request;
+      // Distinguish voice requests from existing DM reminders without changing the schema.
+      const voiceId=privateOnly?{}:{id:"vc1_"+require("node:crypto").randomBytes(15).toString("base64url")};
+      await require("@vezbot/database").prisma.reminder.create({data:{userId:id,...data,...voiceId}});
       const display=request.remindAt.toLocaleString("en-US",{timeZone:timezone,weekday:"long",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-      reply="I'll DM you "+display+" Pacific.";
+      reply=(privateOnly?"DM only, ":"I’ll DM you and say it if we’re in voice, ")+display+" Pacific.";
     }catch{reply="I couldn't save that reminder. Try again.";}
   }
   const guard=()=>!room.closed && !room.paused && room.ch.members.has(id) && !room.notes.session && !room.textOnly;
@@ -73,4 +77,22 @@ async function save(room,id,request){
   const user=await room.ch.client.users.fetch(id);
   await user.send({content:reply,allowedMentions:{parse:[]}});
 }
-module.exports={parse,save};
+async function announce(item,rooms,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  if(item.userId!==process.env.HANGOUT_VERI_ID || item.channelId || item.attempts ||
+     !/^vc1_[\w-]{20}$/.test(item.id) || Date.now()-item.remindAt>120000)return;
+  const active=r=>!r.closed && !r.paused && !r.textOnly && !r.notes.session && r.ch.members.has(item.userId);
+  const room=[...rooms.values()].find(active);
+  if(!room)return;
+  const eligible=()=>active(room) && Date.now()>=room.social.context.quietUntil &&
+    !room.pending.length && ![...room.feeds.values()].some(f=>f.busy);
+  for(let i=0;i<60 && active(room);i++){
+    if(eligible() && room.modes.quiet()){
+      const idle=room.social.idleSince;
+      const played=await room.answer("Veri, quick reminder. "+item.message,false,
+        ()=>eligible() && idle===room.social.idleSince);
+      if(played || !active(room) || idle===room.social.idleSince)return;
+    }
+    await wait(1000);
+  }
+}
+module.exports={parse,save,announce};

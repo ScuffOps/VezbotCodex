@@ -34,7 +34,7 @@ test("save creates a DM reminder without speaking the body",async()=>{
  let data,line;
  const mod={exports:{}};
  const src=require("node:fs").readFileSync(require.resolve("./reminders.cjs"),"utf8");
- new Function("module","require",src)(mod,()=>({prisma:{reminder:{create:async x=>{data=x.data}}}}));
+ new Function("module","require",src)(mod,id=>id==="node:crypto"?require(id):({prisma:{reminder:{create:async x=>{data=x.data}}}}));
  await mod.exports.save({ch:{members:new Set(["host"])},notes:{},modes:{quiet:()=>true},answer:async s=>{line=s;return true}},"host",parse("remind me in 10 minutes to stretch",now));
- assert.equal(data.message,"stretch");assert.equal(data.userId,"host");assert.equal(data.channelId,undefined);assert.doesNotMatch(line,/stretch/);
+ assert.match(data.id,/^vc1_[\w-]{20}$/);assert.equal(data.message,"stretch");assert.equal(data.userId,"host");assert.equal(data.channelId,undefined);assert.doesNotMatch(line,/stretch/);
 });
