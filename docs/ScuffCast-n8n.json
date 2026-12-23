@@ -1,0 +1,435 @@
+{
+  "name": "ScuffCast • Drive to Vezbot to Postiz",
+  "nodes": [
+    {
+      "id": "97fb5162-d64f-4b94-9e22-230a1e3e894a",
+      "name": "Every five minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        340
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f5700d2e-34d9-4c62-9ff5-d9f0c4fdaada",
+      "name": "Find ready MP4s",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        340
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "'16zsXdM4GJ9GIC-bUnXGYvPQ727eXt4kv' in parents and trashed = false and mimeType = 'video/mp4' and not appProperties has { key='scuffcast' and value='claimed' } and not appProperties has { key='scuffcast' and value='submitted' }"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name,size,md5Checksum,parents,appProperties,mimeType)"
+            },
+            {
+              "name": "orderBy",
+              "value": "createdTime"
+            },
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "notes": "Google Drive OAuth • Editors",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "bb192398-93fd-4c21-a516-4dd39df033a4",
+      "name": "Channels and mode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const config={\n   mode:'draft',\n   ids:{youtube:'',tiktok:'',instagram:'',x:'',bluesky:''},\n   reviewedSettings:false,\n   instagramStandalone:false,\n   madeForKids:'no', syntheticVideo:false, paidPartnership:false,\n   tiktok:{privacy_level:'PUBLIC_TO_EVERYONE',duet:false,stitch:false,comment:true,autoAddMusic:'no',brand_content_toggle:false,brand_organic_toggle:false}\n };\n const file=$input.first().json.files.find(f=>f.mimeType==='video/mp4'&&f.md5Checksum&&Number(f.size)>0&&Number(f.size)<=524288000&&!f.appProperties?.scuffcast);\n if(!file)return [];\n if(!Object.values(config.ids).some(Boolean))throw Error('Enter at least one Postiz integration ID in Channels and mode.');\n if(!['draft','now'].includes(config.mode)||config.mode==='now'&&!config.reviewedSettings)throw Error('Review privacy and disclosures before enabling live publishing.');\n return [{json:{file,config}}];"
+      }
+    },
+    {
+      "id": "b1e55e0e-5ce8-4b85-846a-8ba235b561ca",
+      "name": "Claim before processing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        340
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Channels and mode').first().json.file.id }}?fields=id,appProperties",
+        "method": "PATCH",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"appProperties\":{\"scuffcast\":\"claimed\"}}"
+      },
+      "notes": "Google Drive OAuth • mark claimed",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "2b86c9bd-2081-43b1-9e2d-3233d72e0ef3",
+      "name": "Download private video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        340
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 150000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Channels and mode').first().json.file.id }}?alt=media"
+      },
+      "notes": "Google Drive OAuth • no public link",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "9171248d-5bb1-43e1-ba4f-66f6121726f3",
+      "name": "Generate platform copy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        340
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 450000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://vezbotcodex-production.up.railway.app/api/scuffcast/kit",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "video/mp4"
+            }
+          ]
+        }
+      },
+      "notes": "Header Auth • X-ScuffCast-Key",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "203dad30-1332-41ce-9839-0f72adfd57c9",
+      "name": "Recover video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        630
+      ],
+      "parameters": {
+        "jsCode": "const src=$('Download private video').first();\n if(!$input.first().json.copy||!src.binary?.data)throw Error('Missing copy or media');\n return [{json:{},binary:{data:{...src.binary.data,fileName:'video.mp4',mimeType:'video/mp4'}}}];"
+      }
+    },
+    {
+      "id": "5fbd4a00-7491-4488-9e14-bfd0051c9253",
+      "name": "Send video to Postiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        630
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 300000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://api.postiz.com/public/v1/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        }
+      },
+      "notes": "Header Auth • Postiz Authorization",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "b0fc4d86-4e6e-4007-9243-79abac07380d",
+      "name": "Build platform posts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        630
+      ],
+      "parameters": {
+        "jsCode": "const {config:c}=$('Channels and mode').first().json;\n const copy=$('Generate platform copy').first().json.copy;\n const media=$input.first().json;\n if(!media.id||!media.path)throw Error('Missing Postiz media');\n const posts=[];\n function field(k){if(!copy[k]||copy[k].endsWith('…'))throw Error('Review missing or clipped '+k);return copy[k]}\n function post(channel,caption,settings){\n  if(!c.ids[channel])return;\n  posts.push({integration:{id:c.ids[channel]},value:[{content:field(caption),image:[{id:media.id,path:media.path}]}],settings:{__type:channel,...settings}});\n }\n if(c.ids.youtube)post('youtube','YouTube • Description',{title:field('YouTube • Search title'),type:'public',selfDeclaredMadeForKids:c.madeForKids,made_with_ai:c.syntheticVideo,tags:field('YouTube • Tags').split(',').map(x=>x.trim()).filter(Boolean).map(value=>({label:value,value}))});\n if(c.ids.tiktok)post('tiktok','TikTok • Caption',{title:field('TikTok • Cover'),...c.tiktok,brand_content_toggle:c.paidPartnership,video_made_with_ai:c.syntheticVideo,content_posting_method:'DIRECT_POST'});\n post('instagram','Instagram • Reel caption',{__type:c.instagramStandalone?'instagram-standalone':'instagram',post_type:'post',is_trial_reel:false,collaborators:[],made_with_ai:c.syntheticVideo,paid_partnership:c.paidPartnership});\n post('x','X • Post',{who_can_reply_post:'everyone',community:'',made_with_ai:c.syntheticVideo,paid_partnership:c.paidPartnership});\n post('bluesky','Bluesky • Post',{});\n if(!posts.length||new Set(posts.map(p=>p.integration.id)).size!==posts.length)throw Error('Check connected account IDs.');\n return [{json:{type:c.mode,date:new Date().toISOString(),shortLink:false,tags:[],posts}}];"
+      }
+    },
+    {
+      "id": "412c64a4-105e-4257-9ad9-715655053f60",
+      "name": "Submit to Postiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        630
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "https://api.postiz.com/public/v1/posts",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}"
+      },
+      "notes": "Header Auth • Postiz Authorization",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "488dfb7b-71c0-4164-bd5b-bd621130d163",
+      "name": "Check receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        630
+      ],
+      "parameters": {
+        "jsCode": "const submitted=$input.all().flatMap(i=>Array.isArray(i.json)?i.json:[i.json]);\n const expected=$('Build platform posts').first().json.posts;\n if(!expected.every(p=>submitted.some(r=>r.integration===p.integration.id&&r.postId)))throw Error('Check Postiz for partial results before any retry. File remains claimed.');\n return [{json:{received:submitted.length}}];"
+      }
+    },
+    {
+      "id": "fb8d3f03-c2b6-43be-b26b-29bae52ba1c3",
+      "name": "Mark submitted",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        180,
+        630
+      ],
+      "parameters": {
+        "options": {
+          "timeout": 120000
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Channels and mode').first().json.file.id }}?fields=id,appProperties",
+        "method": "PATCH",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"appProperties\":{\"scuffcast\":\"submitted\"}}"
+      },
+      "notes": "Google Drive OAuth • mark submitted",
+      "notesInFlow": true,
+      "retryOnFail": false
+    },
+    {
+      "id": "7957bfbf-0320-4d55-a785-f6a7a45b7576",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Setup",
+      "position": [
+        100,
+        -80
+      ],
+      "parameters": {
+        "width": 1500,
+        "height": 300,
+        "color": 5,
+        "content": "## ScuffCast ⟡ Editors → Vezbot → Postiz\n1. Use the same Google Drive OAuth credential on all four Drive nodes. It needs file download and metadata updates. Set workflow concurrency to one where available.\n2. On Generate platform copy use Header Auth named X-ScuffCast-Key with the private value from Veri’s /scuffcast setup:true.\n3. On both Postiz nodes use a separate Header Auth named Authorization with your raw Postiz API key. URLs assume Postiz Cloud. Replace both for self-hosting.\n4. In Channels and mode fill in your Postiz integration IDs. Empty IDs skip channels. Test with one short MP4 in Editors → ScuffCast — Ready to Publish. Leave mode draft.\n5. For live posting, check all audiences and disclosures, set reviewedSettings to true and mode to now, then activate. Only place approved videos here. One clip per poll.\n6. Errors leave the file claimed. Check the Postiz calendar before retrying. Never replay the submit node blindly. Draft tests stay drafts. Submitted means API receipt, not confirmed publication."
+      }
+    }
+  ],
+  "connections": {
+    "Every five minutes": {
+      "main": [
+        [
+          {
+            "node": "Find ready MP4s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find ready MP4s": {
+      "main": [
+        [
+          {
+            "node": "Channels and mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channels and mode": {
+      "main": [
+        [
+          {
+            "node": "Claim before processing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim before processing": {
+      "main": [
+        [
+          {
+            "node": "Download private video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download private video": {
+      "main": [
+        [
+          {
+            "node": "Generate platform copy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate platform copy": {
+      "main": [
+        [
+          {
+            "node": "Recover video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recover video": {
+      "main": [
+        [
+          {
+            "node": "Send video to Postiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send video to Postiz": {
+      "main": [
+        [
+          {
+            "node": "Build platform posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build platform posts": {
+      "main": [
+        [
+          {
+            "node": "Submit to Postiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit to Postiz": {
+      "main": [
+        [
+          {
+            "node": "Check receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check receipt": {
+      "main": [
+        [
+          {
+            "node": "Mark submitted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Los_Angeles",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}
