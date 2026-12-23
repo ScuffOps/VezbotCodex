@@ -7,7 +7,7 @@ const {
 const V = require("@discordjs/voice"),
   Opus = require("opusscript"),
   WS = require("ws");
-const { PassThrough } = require("node:stream");
+const { PassThrough, Readable } = require("node:stream");
 const env = process.env,
   rooms = new Map();
 const voice = "pybPqcUemscJkeWQzQIQ";
@@ -95,6 +95,7 @@ class Room {
     this.player = V.createAudioPlayer();
     this.player.on("error", () => this.fault("playback"));
     this.player.on(V.AudioPlayerStatus.Idle, () => {
+      this.introPlaying = false;
       this.social.idleSince = Date.now();
       this.schedule();
     });
@@ -134,6 +135,19 @@ class Room {
     };
     channel.client.on("messageCreate", this.message);
     channel.client.on("voiceStateUpdate", this.change);
+    if (env.EREN_JOIN_OGG && speakerId === "1102291243456790628") {
+      try {
+        const audio = Buffer.from(env.EREN_JOIN_OGG, "base64");
+        if (audio.toString("ascii", 0, 4) !== "OggS") throw Error("Invalid intro");
+        const stream = Readable.from([audio], { objectMode: false });
+        const intro = V.createAudioResource(stream, { inputType: V.StreamType.OggOpus });
+        this.introPlaying = true;
+        this.player.play(intro);
+      } catch {
+        this.introPlaying = false;
+        this.fault("playback");
+      }
+    }
   }
   fault(kind, reason, code) {
     if (this.closed || this.paused) return;
@@ -314,7 +328,7 @@ class Room {
       chunks.push(pcm);
       // Only sustained solo speech can interrupt automatically. In a group,
       // keep listening and let the current answer finish unless explicitly hushed.
-      if (frames === 24 && this.player.state.status === V.AudioPlayerStatus.Playing &&
+      if (!this.introPlaying && frames === 24 && this.player.state.status === V.AudioPlayerStatus.Playing &&
           this.ch.members.filter(member => !member.user.bot).size === 1)
         this.interrupt();
       if (frames >= 750) {
