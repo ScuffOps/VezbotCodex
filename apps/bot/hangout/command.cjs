@@ -20,6 +20,11 @@ async function execute(i) {
     return reply("A hangout is already active elsewhere.");
   if (i.options.getSubcommandGroup(false) === "notes")
     return reply(r ? r.notes.control(i.user.id, sub) : "No active session.");
+  if (sub === "stats") {
+    if (!r) return reply("No active session.");
+    const counts = [...r.social.context.counts].map(([phrase, count]) => phrase + " × " + count);
+    return reply(["Veri’s petty statistics · this call", ...(counts.length ? counts : ["No qualifying phrases yet."])].join("\n"));
+  }
   if (sub === "clip") {
     if (i.user.id !== process.env.HANGOUT_VERI_ID)
       return reply("Only Veri can save Eren’s replies.");
@@ -87,7 +92,7 @@ async function execute(i) {
       const selection = await selectVoiceModel();
       if (!selection.model) return i.editReply("No conversation model passed the join test. " + selection.report);
       await ch.send({
-        content: "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including VC chat via OpenAI. Anyone here can use /hangout pause or /hangout hush.\n\nOptional memory: click once to let OpenAI summarize your icebreaker answers. I keep up to six short details for future group calls in this server. Review with /hangout memory show or erase and disable with /hangout memory forget.",
+        content: "Eren is joining as an AI. While active I process VC speech via ElevenLabs and conversation including VC chat via OpenAI. Anyone here can use /hangout pause or /hangout hush.\n\nOptional memory: click once to let OpenAI summarize your icebreaker and follow-up answers. I keep up to six short details for future group calls in this server. Review with /hangout memory show or erase and disable with /hangout memory forget.",
         components: [{ type: 1, components: [
           { type: 2, style: 1, label: "Remember my answers", custom_id: "hangout:remember" },
         ] }],
