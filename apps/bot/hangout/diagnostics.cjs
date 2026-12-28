@@ -7,6 +7,19 @@ function modelOptions(model) {
   return { model, reasoning_effort: "low" };
 }
 
+async function describeLimit(response) {
+  const data = await response.json().catch(() => null);
+  const codes = [data?.error?.code, data?.error?.type];
+  if (codes.includes("insufficient_quota") || codes.includes("billing_hard_limit_reached"))
+    return "HTTP 429 (quota or billing limit)";
+
+  const reason = codes.includes("rate_limit_exceeded") ? "rate limit" : "unspecified";
+  const delay = response.headers?.get("retry-after");
+  const seconds = /^\d{1,6}(?:\.\d+)?$/.test(delay) ? Math.ceil(Number(delay)) : 0;
+  const hint = seconds > 0 ? `, retry after ${seconds}s` : "";
+  return `HTTP 429 (${reason}${hint})`;
+}
+
 async function probe(model) {
   const start = performance.now();
   try {
@@ -24,6 +37,7 @@ async function probe(model) {
         messages: [{ role: "user", content: "Reply with only: SAY The microphone is ready." }],
       }),
     });
+    if (response.status === 429) return { model, error: await describeLimit(response) };
     if (!response.ok) {
       const reason = response.status === 403 ? await forbiddenReason(response) : "http";
       return { model, error: describe(reason, response.status) };
