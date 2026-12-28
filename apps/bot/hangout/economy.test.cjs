@@ -12,7 +12,7 @@ test("reserve before sending and settle once, including cached and reasoning tok
  let release;
  const m=local(()=>new Promise(resolve=>{release=()=>resolve(response())}));
  const cost=count(body).cost;
- await m.snapshot({daily:cost,monthly:cost});
+ await m.snapshot({unit:"usd",daily:cost,monthly:cost});
  const first=m.request("Voice","",opts);
  assert.equal((await m.request("Gameplay","",opts)).status,402);
  release();assert((await first).ok);
@@ -23,7 +23,7 @@ test("reserve before sending and settle once, including cached and reasoning tok
 test("monthly cap survives Pacific midnight and resets on the first",async()=>{
  let date=new Date("2026-12-31T07:59Z");
  const m=local(response,()=>date);
- await m.snapshot({daily:5000000,monthly:count(body).cost});
+ await m.snapshot({unit:"usd",daily:5000000,monthly:count(body).cost});
  await m.request("Voice","",opts);
  date=new Date("2026-12-31T08:01Z");
  assert.equal((await m.snapshot()).today,0);
@@ -32,7 +32,7 @@ test("monthly cap survives Pacific midnight and resets on the first",async()=>{
 });
 test("zero cap or unavailable storage prevents calls",async()=>{
  let hits=0;const send=()=>{hits++;return response()};
- const m=local(send);await m.snapshot({daily:0,monthly:5000000});
+ const m=local(send);await m.snapshot({unit:"usd",daily:0,monthly:5000000});
  assert.equal((await m.request("Voice","",opts)).status,402);
  assert.equal((await create(async()=>{throw Error()},undefined,send).request("Voice","",opts)).status,402);
  assert.equal(hits,0);
@@ -68,4 +68,13 @@ test("group classifier accepts conversation and filters only explicit SKIP",asyn
 test("ignore small HUD changes",()=>{
  const a=Buffer.alloc(144),b=Buffer.alloc(144);
  b.fill(200,0,10);assert(!changed(a,b));b.fill(200);assert(changed(a,b));
+});
+test("token caps include cached input and count reasoning once, blank monthly cap stays off",async()=>{
+ const m=local(response);
+ await m.snapshot({unit:"tokens",daily:count(body).tokens,monthly:null});
+ assert((await m.request("Voice","",opts)).ok);
+ const s=await m.snapshot();
+ assert.equal(s.today,110);assert.equal(s.monthly,null);
+ assert.equal((await m.request("Voice","",opts)).status,402);
+ assert(!render(s,"day").embeds[0].description.includes("$"));
 });

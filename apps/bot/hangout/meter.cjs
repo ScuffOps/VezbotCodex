@@ -26,7 +26,7 @@ function count(body,data){
  const searches=body.tools?(measured&&Array.isArray(data.output)?data.output.filter(x=>x.type==="web_search_call").length:1):0;
  const bytes=measured?i:512+Buffer.byteLength(JSON.stringify(body,(k,v)=>k==="url"&&String(v).startsWith("data:image/")?" ".repeat(4096):v));
  const out=measured?o:body.max_completion_tokens||body.max_output_tokens;
- return {cost:Math.ceil((bytes-c)*input+c*cached+out*output+searches*(10000+8000*input)),calls:1,
+ return {tokens:bytes+out+searches*8000,cost:Math.ceil((bytes-c)*input+c*cached+out*output+searches*(10000+8000*input)),calls:1,
   input:measured?i:0,cached:c,output:measured?o:0,reasoning:u?.completion_tokens_details?.reasoning_tokens??u?.output_tokens_details?.reasoning_tokens??0,uncertain:+!measured};
 }
 function add(row,delta){
@@ -42,21 +42,28 @@ function report(s,date){
    if(key===date)add(day[name]??={},row);
   }
  }
- const total=rows=>Object.values(rows).reduce((n,x)=>n+(x.cost||0),0);
- return {day,month,today:total(day),mtd:total(month),daily:s.daily,monthly:s.monthly,start:s.start};
+ const total=rows=>Object.values(rows).reduce((n,x)=>n+(s.unit==="tokens"?(x.tokens??((x.input||0)+(x.output||0)+(x.uncertain||0)*25000)):(x.cost||0)),0);
+ return {unit:s.unit,day,month,today:total(day),mtd:total(month),daily:s.daily,monthly:s.monthly,start:s.start};
 }
 function create(run=transaction,now=()=>new Date(),send=(...args)=>fetch(...args)){
  function edit(fn){
   return run(s=>{
    const d=now(),date=clock.format(d);
-   s.daily??=5000000;s.monthly??=100000000;s.days??={};s.start??=date;
+   if(!s.unit){s.unit="tokens";s.daily=20000;s.monthly=null;
+    for(const rows of Object.values(s.days||{}))for(const row of Object.values(rows))
+     row.tokens=(row.input||0)+(row.output||0)+(row.uncertain||0)*25000;
+   }
+   s.days??={};s.start??=date;
    for(const key of Object.keys(s.days))if(key<clock.format(new Date(+d-40*86400000)))delete s.days[key];
    return fn(s,date);
   });
  }
  const snapshot=limits=>edit((s,date)=>{
   if(limits){
+   if(!["tokens","usd"].includes(limits.unit||s.unit))throw Error("Invalid unit");
+   s.unit=limits.unit||s.unit;
    for(const k of ["daily","monthly"]){
+    if(k==="monthly"&&limits[k]===null){s.monthly=null;continue}
     if(!Number.isSafeInteger(limits[k])||limits[k]<0)throw Error("Invalid limit");
     s[k]=limits[k];
    }
@@ -69,7 +76,8 @@ function create(run=transaction,now=()=>new Date(),send=(...args)=>fetch(...args
   // Missing usage or a restart leaves the conservative reservation in place.
   const key=await edit((s,date)=>{
    const {today,mtd}=report(s,date),row=(s.days[date]??={})[name]??={};
-   if(today+hold.cost>s.daily||mtd+hold.cost>s.monthly){add(row,{blocked:1});return null}
+   const reserve=s.unit==="tokens"?hold.tokens:hold.cost;
+   if(today+reserve>s.daily||(s.monthly!==null&&mtd+reserve>s.monthly)){add(row,{blocked:1});return null}
    add(row,hold);return date;
   }).catch(()=>null);
   if(!key)return denied();
