@@ -24,7 +24,7 @@ async function limitFailure(response) {
 async function probe(model) {
   const start = performance.now();
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await require("./meter.cjs").request("Join checks","https://api.openai.com/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(5000),
       headers: {
@@ -38,6 +38,7 @@ async function probe(model) {
         messages: [{ role: "user", content: "Reply with only: SAY The microphone is ready." }],
       }),
     });
+    if(response.status===402)return {model,error:"Eren budget paused · see /hangout stats"};
     if (response.status === 429) return { model, status: 429, ...await limitFailure(response) };
     if (!response.ok) {
       const reason = response.status === 403 ? await forbiddenReason(response) : "http";
@@ -79,7 +80,7 @@ async function selectVoiceModel() {
   // Prefer the flagship within a quarter second of the quickest successful reply.
   const fastest = Math.min(...passed.map(test => test.ms));
   const selected = passed.find(test => test.ms <= fastest + 250);
-  const report = "Reasoning low / manager medium • " + tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
+  const report = "Reasoning low / host deep dive medium • " + tests.map(t => t.model + " " + (t.error || t.ms + " ms")).join(" • ");
   return { model: selected?.model, report };
 }
 
@@ -136,10 +137,10 @@ class Diagnostics {
 // No retries of ambiguous transport errors, partial streams or voice data.
 async function conversationRequest(options) {
   const url = "https://api.openai.com/v1/chat/completions";
-  const first = await fetch(url, options);
+  const first = await require("./meter.cjs").request("Voice",url, options);
   if (![502, 503, 504].includes(first.status)) return first;
   await first.body?.cancel().catch(() => {});
   await sleep(250, undefined, { signal: options.signal });
-  return fetch(url, options);
+  return require("./meter.cjs").request("Voice",url, options);
 }
 module.exports = { modelOptions, selectVoiceModel, forbiddenReason, Diagnostics, eventReason, conversationRequest };

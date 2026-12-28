@@ -17,13 +17,13 @@ test("reader restricted to LIVE and host",async()=>{
  m.r.pending.push(1);await m.tick();assert.equal(m.r.history.length,0);
  m.r.pending=[];await m.tick();assert.equal(m.r.history[0].content,"Chat asks about Deemo.");
  assert(m.command("host","Eren, co-host with me"));m.ingest("Deemo?");m.queue[0].at-=5000;
- await m.tick();assert.equal(m.r.history[1].content,"I like Deemo.");
+ await m.tick();assert(m.next-Date.now()>45000);assert.equal(m.r.history[1].content,"I like Deemo.");
  m.r.ch.members.clear();assert(!m.reading);await m.tick();assert(!m.on);
  }finally{m.stop()}
 });
 test("prep goals and breaks",()=>{
  const m=create(PREP),p={effort:"low"};
- m.adapt(p,[{words:"keep me focused on OBS",isVeri:true}]);assert.equal(m.goal,"OBS");assert.equal(p.effort,"medium");assert(p.focus);
+ m.adapt(p,[{words:"keep me focused on OBS",isVeri:true}]);assert.equal(m.goal,"OBS");assert.equal(p.effort,"low");assert(p.focus);
  m.adapt({},[{words:"focus on anything",isVeri:false}]);assert.equal(m.goal,"OBS");
  m.adapt({},[{words:"casual mode",isVeri:true}]);assert(m.casual);
  m.reset();assert(!m.goal);
@@ -43,7 +43,7 @@ test("game reactions require LIVE, host, cue and quiet",async()=>{
  assert(m.command("host","Eren watch my game"));assert(v.ready());
  m.r.notes.session={};assert(!v.ready());delete m.r.notes.session;
  m.r.pending.push(1);assert(!v.ready());m.r.pending=[];
- await v.frame("mock");assert.equal(v.state,"reaction played");assert(!v.ready());
+ await v.frame("mock");assert.equal(v.state,"reaction played");assert(v.next-Date.now()>175000);assert(!v.ready());
  m.command("host","Eren eyes off");assert(!v.enabled);
  assert(!create(PREP).command("host","Eren eyes on"));
 });

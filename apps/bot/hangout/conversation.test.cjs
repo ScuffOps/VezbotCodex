@@ -18,6 +18,7 @@ test("search routing",()=>{
 });
 test("spoken answer separated from sources and uncited results rejected",async t=>{
  const annotations=[{type:"url_citation",url:"https://example.org/"}];
+ t.mock.method(require("./meter.cjs"),"request",(_,url,options)=>fetch(url,options));
  t.mock.method(global,"fetch",async(url,req)=>{
    assert.equal(JSON.parse(req.body).input,"news");
    return {ok:true,json:async()=>({output:[{type:"web_search_call",status:"completed"},{type:"message",content:[{type:"output_text",text:"Answer. ([Example](https://example.org/))",annotations}]}]})};

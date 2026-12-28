@@ -75,7 +75,7 @@ class CallContext {
 }
 
 async function compose(room, task, data, frame) {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await require("./meter.cjs").request(frame?"Gameplay":data?.messages||data?.game||data?.question&&!data?.answer?"Twitch":"Social","https://api.openai.com/v1/chat/completions", {
     method:"POST", signal:AbortSignal.timeout(8000),
     headers:{ Authorization:"Bearer " + process.env.OPENAI_API_KEY, "Content-Type":"application/json" },
     body:JSON.stringify({

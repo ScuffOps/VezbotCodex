@@ -38,7 +38,7 @@ async function manageMemory(i, action) {
 }
 
 async function remember(profile, question, answer, model) {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await require("./meter.cjs").request("Memory","https://api.openai.com/v1/chat/completions", {
     method:"POST", signal:AbortSignal.timeout(15000),
     headers: { Authorization:"Bearer " + process.env.OPENAI_API_KEY, "Content-Type":"application/json" },
     body: JSON.stringify({

@@ -12,7 +12,7 @@ function cue(text) {
 }
 
 async function summarize(lines, model) {
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await require("./meter.cjs").request("Recaps","https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
       Authorization: "Bearer " + process.env.OPENAI_API_KEY,
@@ -139,3 +139,4 @@ class Notes {
   }
 }
 module.exports = { Notes, cue };
+

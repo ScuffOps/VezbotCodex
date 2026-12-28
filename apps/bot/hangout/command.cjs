@@ -13,6 +13,12 @@ async function execute(i) {
   const reply = (content) => i.reply({ content, ephemeral: true });
   if (g && i.options.getSubcommandGroup(false) === "memory")
     return manageMemory(i, sub);
+  if(sub==="stats" && g?.id==="1091629618307551282" && i.user.id===process.env.HANGOUT_VERI_ID){
+    const active=r && ch?.id===r.ch.id;
+    const content=!active?"":r.modes.live?("ScuffCast · UTC clip candidates\n"+r.modes.producer.report()).slice(0,1900):
+      ("Veri’s petty statistics · "+([...r.social.context.counts].map(([p,n])=>p+" × "+n).join(" · ")||"No qualifying phrases yet.")).slice(0,1900);
+    return require("./budget-panel.cjs").panel(i,content);
+  }
   if (!ch || ch.type !== ChannelType.GuildVoice)
     return reply("Join a regular server VC first.");
   if (g.id !== "1091629618307551282")
