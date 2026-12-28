@@ -7,17 +7,18 @@ function modelOptions(model) {
   return { model, reasoning_effort: "low" };
 }
 
-async function describeLimit(response) {
+async function limitFailure(response) {
   const data = await response.json().catch(() => null);
   const codes = [data?.error?.code, data?.error?.type];
-  if (codes.includes("insufficient_quota") || codes.includes("billing_hard_limit_reached"))
-    return "HTTP 429 (quota or billing limit)";
-
-  const reason = codes.includes("rate_limit_exceeded") ? "rate limit" : "unspecified";
+  const code = ["insufficient_quota", "billing_hard_limit_reached", "rate_limit_exceeded"]
+    .find(value => codes.includes(value));
+  const quota = code === "insufficient_quota" || code === "billing_hard_limit_reached";
+  const reason = code === "rate_limit_exceeded" ? "rate limit" : "unspecified";
   const delay = response.headers?.get("retry-after");
   const seconds = /^\d{1,6}(?:\.\d+)?$/.test(delay) ? Math.ceil(Number(delay)) : 0;
   const hint = seconds > 0 ? `, retry after ${seconds}s` : "";
-  return `HTTP 429 (${reason}${hint})`;
+  const error = quota ? "HTTP 429 (quota or billing limit)" : `HTTP 429 (${reason}${hint})`;
+  return { error, code, retryAfterSeconds: seconds || undefined };
 }
 
 async function probe(model) {
@@ -37,10 +38,10 @@ async function probe(model) {
         messages: [{ role: "user", content: "Reply with only: SAY The microphone is ready." }],
       }),
     });
-    if (response.status === 429) return { model, error: await describeLimit(response) };
+    if (response.status === 429) return { model, status: 429, ...await limitFailure(response) };
     if (!response.ok) {
       const reason = response.status === 403 ? await forbiddenReason(response) : "http";
-      return { model, error: describe(reason, response.status) };
+      return { model, status: response.status, error: describe(reason, response.status) };
     }
     const reply = (await response.json()).choices?.[0];
     if (reply?.finish_reason !== "stop" || !reply.message?.content?.trim()?.startsWith("SAY "))
@@ -61,6 +62,19 @@ async function selectVoiceModel() {
     const fallback = await probe("gpt-5.4-mini");
     tests.push(fallback);
     if (!fallback.error) passed.push(fallback);
+  }
+  // Only log fixed probe outcomes. Model overrides may contain private identifiers.
+  const failures = tests.filter(test => test.error).map(({ model, status, error, code, retryAfterSeconds }) => ({
+    model: process.env.HANGOUT_MODEL ? "configured override" : model,
+    status, error, code, retryAfterSeconds,
+  }));
+  if (failures.length) {
+    console.warn(JSON.stringify({
+      message: "Hangout join model failure",
+      level: "warn",
+      joinTestPassed: passed.length > 0,
+      failures,
+    }));
   }
   // Prefer the flagship within a quarter second of the quickest successful reply.
   const fastest = Math.min(...passed.map(test => test.ms));
