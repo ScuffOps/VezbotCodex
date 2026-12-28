@@ -81,11 +81,18 @@ function down(pcm) {
   }
   return out;
 }
+const VOICE_VOLUME = 0.7;
 function stereo(pcm) {
-  const b = Buffer.alloc(pcm.length * 4);
-  for (let i = 0; i < pcm.length; i += 2)
-    b.fill(pcm.subarray(i, i + 2), i * 4, i * 4 + 8);
-  return b;
+  // Apply playback gain after leveling, leaving the original clip audio intact.
+  const output = Buffer.alloc(pcm.length * 4);
+  for (let i = 0; i < pcm.length; i += 2) {
+    const sample = Math.round(pcm.readInt16LE(i) * VOICE_VOLUME);
+    // Duplicate each 24 kHz mono sample into two 48 kHz stereo frames.
+    for (let offset = 0; offset < 8; offset += 2) {
+      output.writeInt16LE(sample, i * 4 + offset);
+    }
+  }
+  return output;
 }
 const { Diagnostics, eventReason, conversationRequest, modelOptions, forbiddenReason } = require("./diagnostics.cjs");
 const { Notes } = require("./notes.cjs");
@@ -189,7 +196,7 @@ class Room {
         if (audio.toString("ascii", 0, 4) !== "OggS") throw Error("Invalid intro");
         const stream = Readable.from([audio], { objectMode: false });
         const intro = V.createAudioResource(stream, { inputType: V.StreamType.OggOpus, inlineVolume: true });
-        intro.volume.setVolume(0.55);
+        intro.volume.setVolume(0.55 * VOICE_VOLUME);
         this.introPlaying = true;
         this.player.play(intro);
       } catch {
