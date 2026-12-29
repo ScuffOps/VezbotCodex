@@ -60,3 +60,23 @@ test("new and legacy Twitch payloads and producer state",()=>{
  p.observe("OBS ready");p.observe("park this idea: cat cafe");
  assert(!p.data().unchecked.includes("OBS"));assert.deepEqual(p.ideas,["cat cafe"]);
 });
+test("LIVE questions bypass chatter delay, but wait for speakers and respect cooldown",async t=>{
+ const m=create(LIVE);m.command("host","Eren cohost with me");t.after(()=>m.stop());
+ m.next=Date.now()+49000;
+ m.ingest("Eren, Deemo?");m.queue[0].at-=750;
+ m.r.feeds.set("guest",{busy:true});await m.tick();assert.equal(m.r.history.length,0);
+ m.r.feeds.clear();m.r.social.idleSince=Date.now()-750;
+ await m.tick();assert.equal(m.r.history.length,1);
+ m.ingest("Eren, Hades?");m.queue[0].at-=800;
+ await m.tick();assert.equal(m.r.history.length,1);
+ m.nextQuestion=Date.now()-1;await m.tick();assert.equal(m.r.history.length,2);
+ m.ingest("loving the game");m.queue[0].at-=5000;
+ m.r.social.idleSince=0;await m.tick();assert.equal(m.r.history.length,2);
+});
+test("LIVE interrupted question gets one retry, never repeats after playback",async t=>{
+ const m=create(LIVE);m.command("host","Eren cohost with me");t.after(()=>m.stop());
+ m.ingest("Eren, Deemo?");m.queue[0].at-=800;
+ m.compose=async()=>{m.r.social.idleSince=Date.now();return "Nice."};
+ await m.tick();assert(m.queue[0].retried);assert.equal(m.r.history.length,0);
+ m.nextQuestion=0;m.r.social.idleSince=0;await m.tick();assert.equal(m.queue.length,0);
+});

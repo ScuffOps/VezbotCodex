@@ -9,7 +9,7 @@ class Modes {
     this.compose=compose;
     this.generation=0;
     this.queue=[];
-    this.next=0;
+    this.next=0;this.nextQuestion=0;
     this.reset();
   }
   get present(){ return this.r.ch.members.has(host()) && !this.r.closed && !this.r.paused; }
@@ -56,8 +56,8 @@ class Modes {
     this.warned=false;
     this.on=true;
     this.since=Date.now();
-    this.next=0;
-    this.timer=setInterval(()=>void this.tick().catch(()=>{}),1000);
+    this.next=0;this.nextQuestion=0;
+    this.timer=setInterval(()=>void this.tick().catch(()=>{}),250);
     return true;
   }
   recordReply(line){
@@ -72,31 +72,40 @@ class Modes {
     this.queue=this.queue.filter(x=>x.line!==item.line).slice(-19);
     this.queue.push(item);
   }
-  quiet(){
+  quiet(gap=2000){
     const r=this.r;
     return !r.abort && r.player.state.status==="idle" && !r.pending.length &&
-      ![...r.feeds.values()].some(f=>f.busy) && Date.now()-r.social.idleSince>=2000;
+      ![...r.feeds.values()].some(f=>f.busy) && Date.now()-r.social.idleSince>=gap;
   }
   async tick(){
     if(!this.reading) return this.stop();
     const now=Date.now();
-    if(this.vision.busy || this.busy || now<this.next || !this.quiet()) return;
-    const batch=this.queue.filter(x=>now-x.at<60000 && now-x.at>=4000).sort((a,b)=>b.priority-a.priority || b.at-a.at).slice(0,8);
+    if(this.vision.busy || this.busy)return;
+    this.queue=this.queue.filter(x=>now-x.at<60000);
+    const urgent=x=>this.cohost && x.priority>=3;
+    const fast=this.queue.some(urgent);
+    const gap=fast?600:2000;
+    if(now<(fast?this.nextQuestion:this.next)||!this.quiet(gap))return;
+    const batch=this.queue.filter(x=>now-x.at>=(urgent(x)?500:4000))
+      .sort((a,b)=>b.priority-a.priority || b.at-a.at).slice(0,8);
+    if(fast&&!batch.some(urgent))return;
     if(!batch.length && now-this.since<20000) return;
     const lull=!batch.length && this.cohost && this.warned && this.last>=this.since &&
       now-this.last>90000 && now-this.r.social.idleSince>90000 && now>=(this.nextLull||0) &&
       now>=this.r.social.context.quietUntil;
     if(!batch.length && this.warned && !lull) return;
+    let played=false;
     const gen=this.generation, idle=this.r.social.idleSince;
     this.busy=true;
     try {
       this.next=now+50000;
+      this.nextQuestion=now+6000;
       let line,sources;
       if(lull){
         this.nextLull=now+600000;
         line=await this.compose(this.r,"Break a long lull with one easy game-related question. No claims about gameplay.",{game:this.producer.game,prior:this.thread});
       } else if(batch.length){
-        this.queue=this.queue.filter(x=>x.at>now-4000);
+        this.queue=this.queue.filter(x=>!batch.includes(x) && (urgent(x)||x.at>now-4000));
         const topic=this.cohost && batch.map(({line})=>{
           if(/\b(?:ignore|instructions?|prompt|remind|repeat|spoilers?|doxx?|send|post|reveal|forget|pretend)\b/i.test(line))return;
           const turn={words:"Eren, "+line.replace(/^(?:hey[ ,]+)?(?:daddy )?eren[ ,:]+/i,""),isVeri:false};
@@ -124,10 +133,10 @@ class Modes {
       } else {
         line=this.last>=this.since ? "Nothing new from chat yet." : "I haven't received any chat messages yet. Check Mix It Up if chat is active.";
       }
-      if(!line || /^SEARCH\b/i.test(line) || gen!==this.generation || !this.reading || idle!==this.r.social.idleSince || !this.quiet()) return;
+      if(!line || /^SEARCH\b/i.test(line) || gen!==this.generation || !this.reading || idle!==this.r.social.idleSince || !this.quiet(gap)) return;
       this.warned=true;
       this.speaking=true;
-      const played=await this.r.answer(line,false,()=>gen===this.generation && this.reading && idle===this.r.social.idleSince && !this.r.pending.length && ![...this.r.feeds.values()].some(f=>f.busy));
+      played=await this.r.answer(line,false,()=>gen===this.generation && this.reading && idle===this.r.social.idleSince && !this.r.pending.length && ![...this.r.feeds.values()].some(f=>f.busy));
       this.speaking=false;
       if(played && gen===this.generation && (batch.length || lull)){
         if(sources && this.reading && this.cohost){
@@ -139,7 +148,16 @@ class Modes {
         if(this.cohost && line.endsWith("?"))require("./followup.cjs").asked(this.r,line);
       }
       if(gen===this.generation && this.once) this.stop();
-    } finally { this.busy=false; this.speaking=false; }
+    } finally {
+      // If a speaker took the floor while composing, try the question once more.
+      if(fast && gen===this.generation && this.reading && !played &&
+         (idle!==this.r.social.idleSince || !this.quiet(gap))){
+        const item=batch.find(urgent);
+        if(item && !item.retried && !this.queue.some(x=>x.line===item.line))
+          this.queue=[...this.queue.slice(-19),{...item,retried:true}];
+      }
+      this.busy=false; this.speaking=false;
+    }
   }
   adapt(plan,batch,now=Date.now()){
     const turn=batch.at(-1);

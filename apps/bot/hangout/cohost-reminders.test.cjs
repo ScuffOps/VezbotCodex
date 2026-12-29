@@ -20,7 +20,7 @@ test("cohost checks only public questions and posts after playback",async t=>{
  t.mock.method(web,"search",async q=>{queries.push(q);return {answer:"Verified.",links:["https://example.org"]}});
  m.command("host","Eren, co-host with me");
  t.after(()=>m.stop());
- async function ask(s){m.next=0;m.ingest(s);m.queue[0].at-=5000;await m.tick();}
+ async function ask(s){m.next=m.nextQuestion=0;m.ingest(s);m.queue[0].at-=5000;await m.tick();}
  await ask("What is the latest Deemo update?");
  assert.equal(queries.length,1);assert.equal(sent.length,1);assert.equal(r.history[0].content,"Verified.");
  await ask("When is Deemo releasing?");assert.equal(queries.length,1);

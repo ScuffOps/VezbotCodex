@@ -227,7 +227,7 @@ class Room {
         if (this.abort || this.player.state.status !== V.AudioPlayerStatus.Idle) return;
         if ([...this.feeds.values()].some((f) => f.busy)) return;
         this.answer().catch(() => {});
-      }, 70);
+      }, this.modes.live ? 30 : 70);
   }
   add(id, via, words) {
     if (this.closed || this.paused || !words.trim()) return;
@@ -438,6 +438,7 @@ class Room {
     const n = this.epoch,
       ctrl = (this.abort = new AbortController()),
       signal = ctrl.signal;
+    const startedAt=performance.now();
     const turns = announcement ? [] : this.pending.splice(0);
     if(this.notes.session)this.openQuestion=null;
     const brief=turns.findLast(t=>t.section);
@@ -516,6 +517,7 @@ class Room {
         if (!playing) {
           if ((guard && !guard()) || (suggesting && !canSuggest())) return;
           playing = true;
+          if(this.modes.live && !announcement)console.info("Eren LIVE transcript to playback ms "+Math.round(performance.now()-startedAt));
           this.player.play(
             V.createAudioResource(output, { inputType: V.StreamType.Raw }),
           );
@@ -623,7 +625,7 @@ class Room {
       if(eligible && !replyTo && !chat && !fallback && await economy.skip(this,batch,signal))return;
       if(!live())return;
       const speakerIds = [...new Set(turns.map(turn => turn.userId))];
-      const saved = await profiles.findMany({
+      const saved = this.modes.live ? [] : await profiles.findMany({
         where: { guildId: this.ch.guild.id, userId: { in: speakerIds } },
         select: { userId: true, facts: true, id:true, revision:true },
       }).catch(() => []);
