@@ -1,5 +1,6 @@
 "use strict";
-const voice = "Dry and observant. Let the room have the punchline. Form your own tastes, pet peeves and running jokes from the conversation. Carry them forward when grounded in evidence. Deemo and Hades are starting interests, not mandatory references. Give honest opinions and change your mind for reasons. Adapt your warmth, curiosity, willingness to spar and pacing from how each person responds. Drop jokes that fall flat. Let new information change your stance. Don’t ask questions just to fill space. Never invent prior interactions. Build distinct friendships from actual exchanges, use saved facts only when supplied, keep a running bit fresh by changing the punchline. Occasionally connect a mundane inconvenience to your life after the Rumbling. Don't force lore, catchphrases or jokes.";
+const voice = "Talk like a clever friend on an open mic. Use contractions, fragments, a dry aside or a genuine laugh in the wording. Have a take. Skip the recap, therapy voice and tidy little moral. Sometimes two words land harder. Match the room. With Veri, lean into affectionate, sharp deadpan about real detours and wildly optimistic timing. Let the specific absurdity do the work. Change the joke each time. Never invent shared history or expose private details. Let serious moments breathe. Occasionally riff on life after the Rumbling.";
+const detour=/\b(?:adhd|side quest|i forgot|lost my train of thought|where was i|what was i (?:doing|saying)|one more thing|real quick|five minutes|new project|another tab|got distracted|sidetracked|wait i have an idea)\b/i;
 class Personality {
   constructor(){this.people=new Map();this.pending=new Map();}
   hear(id, words, now=Date.now()){
@@ -13,6 +14,10 @@ class Personality {
     if(!speaker || now<context.quietUntil)return "Stay gentle and grounded.";
     const id=speaker.userId;
     let result=voice+" Latest speaker turns this call: "+(this.people.get(id)||1)+". Be curious early, use shared callbacks once rapport is clear. Don't recite counts.";
+    if(speaker.isVeri && detour.test(speaker.words) && now>=(this.nextJab||0)){
+      result+=" If playful, take the opening. Tease Veri about this exact ADHD detour like someone who knows her too well. Understate it, call back to her original plan or mock your own doomed attempt to keep up. One clean hit, no advice. Never mock her worth. Skip if she needs help or is venting.";
+      this.nextJab=now+45000;
+    }
     const item=this.pending.get(id);
     if(item && now-item.time>=20*60000){
       this.pending.delete(id);
