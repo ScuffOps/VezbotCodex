@@ -26,7 +26,7 @@ function count(body,data){
  const searches=body.tools?(measured&&Array.isArray(data.output)?data.output.filter(x=>x.type==="web_search_call").length:1):0;
  const bytes=measured?i:512+Buffer.byteLength(JSON.stringify(body,(k,v)=>k==="url"&&String(v).startsWith("data:image/")?" ".repeat(4096):v));
  const out=measured?o:body.max_completion_tokens||body.max_output_tokens;
- return {tokens:bytes+out+searches*8000,cost:Math.ceil((bytes-c)*input+c*cached+out*output+searches*(10000+8000*input)),calls:1,
+ return {heldTokens:measured?0:bytes+out+searches*8000,tokens:bytes+out+searches*8000,cost:Math.ceil((bytes-c)*input+c*cached+out*output+searches*(10000+8000*input)),calls:1,
   input:measured?i:0,cached:c,output:measured?o:0,reasoning:u?.completion_tokens_details?.reasoning_tokens??u?.output_tokens_details?.reasoning_tokens??0,uncertain:+!measured};
 }
 function add(row,delta){
@@ -49,9 +49,11 @@ function create(run=transaction,now=()=>new Date(),send=(...args)=>fetch(...args
  function edit(fn){
   return run(s=>{
    const d=now(),date=clock.format(d);
-   if(!s.unit){s.unit="tokens";s.daily=20000;s.monthly=null;
+   // One-time owner change. Preserve accumulated costs and future dashboard edits.
+   if(!s.usdBudgetV1){
+    s.unit="usd";s.daily=25000000;s.monthly=null;s.usdBudgetV1=true;
     for(const rows of Object.values(s.days||{}))for(const row of Object.values(rows))
-     row.tokens=(row.input||0)+(row.output||0)+(row.uncertain||0)*25000;
+     row.heldTokens=row.uncertain?Math.max(0,(row.tokens||0)-(row.input||0)-(row.output||0)):0;
    }
    s.days??={};s.start??=date;
    for(const key of Object.keys(s.days))if(key<clock.format(new Date(+d-40*86400000)))delete s.days[key];

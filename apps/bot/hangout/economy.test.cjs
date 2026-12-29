@@ -96,3 +96,14 @@ test("storage failure is distinct from cap and no call can bypass it",async()=>{
  const m=create(async()=>{throw Error()});
  assert.equal((await m.request("Voice","",opts)).budgetReason,"meter unavailable");
 });
+test("migrate existing usage once to USD 25 per day, retaining holds and future edits",async()=>{
+ const state={daily:20000,monthly:null,unit:"tokens",days:{"2026-12-28":{Voice:{cost:95000,tokens:11569,input:2713,output:16,uncertain:1}}}};
+ const m=create(fn=>Promise.resolve(fn(state)),()=>new Date("2026-12-28T16:00Z"));
+ const s=await m.snapshot();
+ assert.equal(s.unit,"usd");assert.equal(s.daily,25000000);assert.equal(s.monthly,null);
+ assert.equal(s.today,95000);assert.equal(s.day.Voice.heldTokens,8840);
+ const panel=render(s,"day").embeds[0].description;
+ assert.match(panel,/2,729 reported tokens · 8,840 reserved/);
+ await m.snapshot({daily:1000000,monthly:null});
+ assert.equal((await m.snapshot()).daily,1000000);
+});

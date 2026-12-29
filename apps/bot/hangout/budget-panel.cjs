@@ -13,7 +13,7 @@ function render(s,period){
  return {embeds:[{title:"Daddy Eren   /   OpenAI usage",color:paused?0x9F003E:0x536fc9,
  description:(paused?"**Paused**\n":"")+"Today   "+format(s.today)+" / "+format(s.daily)+"\nMonth   "+format(s.mtd)+" / "+(s.monthly===null?"uncapped":format(s.monthly))+
  "\n\n**"+(period==="day"?"Today":"This month")+(tokens?" · tokens":" · estimated USD")+"**\n"+(lines.join("\n")||"No requests yet.")+
- "\n\n"+fmt(total("cached"))+" cached input · "+fmt(total("reasoning"))+" reasoning (included)\n"+fmt(total("blocked"))+" blocked · "+fmt(total("uncertain"))+" pending or unconfirmed · "+fmt(total("errors"))+" HTTP errors",
+ "\n\n"+fmt(total("input")+total("output"))+" reported tokens · "+fmt(total("heldTokens"))+" reserved or unconfirmed\n"+fmt(total("cached"))+" cached input · "+fmt(total("reasoning"))+" reasoning (included)\n"+fmt(total("blocked"))+" blocked · "+fmt(total("uncertain"))+" pending or unconfirmed · "+fmt(total("errors"))+" HTTP errors",
  footer:{text:"Since "+s.start+" · Pacific resets · Reservations can block calls before the cap. Excludes ElevenLabs."}}],
  components:[{type:1,components:[button("day","Today",period==="day"?1:2),button("month","Month",period==="month"?1:2),button("refresh","Refresh"),button("limits","Edit caps")]}]};
 }
