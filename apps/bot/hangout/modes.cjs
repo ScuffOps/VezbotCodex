@@ -23,6 +23,7 @@ class Modes {
     this.casual=false;
     this.nextFocus=0;
     this.last=0;
+    this.received=0;this.accepted=0;this.spoken=0;
   }
   stop(){
     this.vision.stop();
@@ -45,20 +46,36 @@ class Modes {
     if(!/^(?:hey )?(?:daddy )?(?:eren|aaron|erin) /.test(s)) return false;
     if(this.vision.command(s)) return true;
     if(/\b(?:stop co-?hosting|stop co hosting|stop reading|pause chat|quiet mode|stop chat|chat off|stop the chat)\b/.test(s)){
-      this.stop();
+      this.stopChat();
       return true;
     }
     const cohost=/\bco[ -]?host (?:with me|mode|the stream)/.test(s);
     if(!cohost && !/\b(?:read (?:the |my |twitch )?chat|catch me up on chat|what is chat saying)\b/.test(s)) return false;
+    return this.startChat(cohost,!cohost && (!s.includes("read ") || s.includes("once")));
+  }
+  autoJoin(){
+    if(!this.live || this.r.notes.session || this.r.textOnly || this.on)return false;
+    return this.startChat(true,false);
+  }
+  startChat(cohost,once){
+    if(!this.live || this.r.notes.session || this.r.textOnly)return false;
+    const recent=this.reading?this.queue.filter(item=>Date.now()-item.at<60000):[];
     this.stopChat();
+    this.queue=recent;
     this.cohost=cohost;
-    this.once=!cohost && (!s.includes("read ") || s.includes("once"));
+    this.once=once;
     this.warned=false;
     this.on=true;
-    this.since=Date.now();
+    this.since=recent.length?Math.min(...recent.map(x=>x.at)):Date.now();
+    if(cohost)console.info("Eren LIVE cohost enabled");
     this.next=0;this.nextQuestion=0;
     this.timer=setInterval(()=>void this.tick().catch(()=>{}),250);
     return true;
+  }
+  chatStatus(){
+    if(!this.reading)return "chat off";
+    return (this.cohost?"co-host":"reader")+(this.last>=this.since?" • feed received":" • waiting for feed")+
+      " • this session: "+this.received+" received / "+this.accepted+" eligible / "+this.spoken+" spoken";
   }
   recordReply(line){
     if(this.cohost && this.reading && !/[\r\n@]|https?:|\d{6}/i.test(line))
@@ -67,8 +84,10 @@ class Modes {
   ingest(raw){
     if(!this.reading) return;
     this.last=Date.now();
+    this.received++;
     const item=this.producer.chat(raw);
     if(!item)return;
+    if(++this.accepted===1)console.info("Eren LIVE first eligible Twitch message");
     this.queue=this.queue.filter(x=>x.line!==item.line).slice(-19);
     this.queue.push(item);
   }
@@ -94,6 +113,7 @@ class Modes {
       now-this.last>90000 && now-this.r.social.idleSince>90000 && now>=(this.nextLull||0) &&
       now>=this.r.social.context.quietUntil;
     if(!batch.length && this.warned && !lull) return;
+    if(!batch.length && this.cohost && !lull)return;
     let played=false;
     const gen=this.generation, idle=this.r.social.idleSince;
     this.busy=true;
@@ -139,6 +159,10 @@ class Modes {
       played=await this.r.answer(line,false,()=>gen===this.generation && this.reading && idle===this.r.social.idleSince && !this.r.pending.length && ![...this.r.feeds.values()].some(f=>f.busy));
       this.speaking=false;
       if(played && gen===this.generation && (batch.length || lull)){
+        if(batch.length){
+          this.spoken++;
+          console.info("Eren LIVE Twitch reply played");
+        }
         if(sources && this.reading && this.cohost){
           await this.r.ch.send({content:"Twitch Q&A • "+sources.map(url=>"<"+url+">").join(" "),allowedMentions:{parse:[]}}).catch(()=>this.r.fault("side chat","failed"));
           if(gen!==this.generation)return;
@@ -147,7 +171,7 @@ class Modes {
         this.r.history.push({role:"assistant",content:line});
         if(this.cohost && line.endsWith("?"))require("./followup.cjs").asked(this.r,line);
       }
-      if(gen===this.generation && this.once) this.stop();
+      if(gen===this.generation && this.once) this.stopChat();
     } finally {
       // If a speaker took the floor while composing, try the question once more.
       if(fast && gen===this.generation && this.reading && !played &&

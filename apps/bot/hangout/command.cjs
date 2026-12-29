@@ -60,7 +60,7 @@ async function execute(i) {
             " • notes " + (r.notes.session?.ready ? "active" : r.notes.session ? "waiting" : "off") +
             "\nLast issues since join or resume\n" +
             r.diagnostics.summary() +
-            (r.modes.live ? "\nLIVE • "+(r.modes.reading ? (r.modes.cohost ? "co-host" : "reader") + (r.modes.last>=r.modes.since ? " • feed received" : " • waiting for feed") : "chat off") + " • eyes " + r.modes.vision.state + " • replay " + (Date.now()-r.modes.producer.lastPoll<15000?"connected":"offline") :
+            (r.modes.live ? "\nLIVE • "+r.modes.chatStatus() + " • eyes " + r.modes.vision.state + " • replay " + (Date.now()-r.modes.producer.lastPoll<15000?"connected":"offline") :
               r.modes.prep ? "\nScuffPrep • "+(r.modes.casual?"casual":"manager") : "")
           : "offline"),
     );
@@ -124,8 +124,10 @@ async function execute(i) {
       await V.entersState(c, V.VoiceConnectionStatus.Ready, 15000);
       if (!ch.members.has(i.user.id) || speaker.members.me.voice.channelId !== ch.id)
         throw Error();
-      rooms.set(g.id, new Room(ch, c, speaker.members.me.id, selection));
-      return i.editReply("Connected with " + selection.model + ". No wake word needed. Speech is unverified. Use /hangout status for private diagnostics.");
+      const room=new Room(ch,c,speaker.members.me.id,selection);
+      rooms.set(g.id,room);
+      const cohosting=room.modes.autoJoin();
+      return i.editReply("Connected with " + selection.model + (cohosting ? ". Twitch co-host on. Say “Eren, stop reading” to turn chat off" : "") + ". No wake word needed. Speech is unverified. Use /hangout status for private diagnostics.");
     } catch {
       if (c && c.state.status !== V.VoiceConnectionStatus.Destroyed)
         c.destroy();

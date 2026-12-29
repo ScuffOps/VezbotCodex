@@ -80,3 +80,32 @@ test("LIVE interrupted question gets one retry, never repeats after playback",as
  await m.tick();assert(m.queue[0].retried);assert.equal(m.r.history.length,0);
  m.nextQuestion=0;m.r.social.idleSince=0;await m.tick();assert.equal(m.queue.length,0);
 });
+
+test("automatic Twitch cohost requires LIVE and Veri with voice enabled",t=>{
+ for(const channel of [PREP,"other",LIVE]){
+  const m=create(channel);t.after(()=>m.stop());
+  if(channel!==LIVE){assert(!m.autoJoin());continue}
+  m.r.ch.members.clear();assert(!m.autoJoin());m.r.ch.members.add("host");
+  for(const field of ["paused","closed","textOnly"]){
+   m.r[field]=true;assert(!m.autoJoin());m.r[field]=false;
+  }
+  m.r.notes.session={};assert(!m.autoJoin());m.r.notes.session=null;
+  assert(m.autoJoin());assert(m.cohost&&m.reading);assert(!m.autoJoin());
+  assert.match(m.chatStatus(),/co-host • waiting/);
+ }
+});
+test("auto cohost speaks a fresh question, respects stop and leaves OBS alone",async t=>{
+ const m=create(LIVE);t.after(()=>m.stop());
+ m.autoJoin();m.vision.command("eyes on");
+ m.ingest("!help");m.ingest("Eren, Deemo?");m.queue[0].at-=1000;
+ await m.tick();assert.match(m.chatStatus(),/2 received \/ 1 eligible \/ 1 spoken/);
+ assert(m.command("host","Eren stop reading"));m.ingest("Hello?");
+ assert(!m.reading);assert(m.vision.enabled);assert.equal(m.queue.length,0);
+ assert.equal(m.chatStatus(),"chat off");
+});
+test("auto cohost stays quiet on empty feed and keeps queued questions when requested again",async t=>{
+ const m=create(LIVE);t.after(()=>m.stop());m.autoJoin();m.since-=25000;
+ m.r.answer=async()=>assert.fail("empty feed should stay quiet");
+ await m.tick();assert.equal(m.next,0);
+ m.ingest("Eren, Deemo?");m.command("host","Eren cohost with me");assert.equal(m.queue.length,1);
+});
