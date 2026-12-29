@@ -78,3 +78,21 @@ test("token caps include cached input and count reasoning once, blank monthly ca
  assert.equal((await m.request("Voice","",opts)).status,402);
  assert(!render(s,"day").embeds[0].description.includes("$"));
 });
+test("tight token budget sends exactly one compact VC reply and preserves latest guest",async()=>{
+ const sent=[];
+ const m=local(async(_,opts)=>{sent.push(JSON.parse(opts.body));return response()});
+ await m.snapshot({unit:"tokens",daily:2500,monthly:null});
+ const messages=[{role:"system",content:"roster".repeat(5000)},{role:"user",content:"guest answer"}];
+ const opts={body:JSON.stringify({...body,messages,reasoning_effort:"low"})};
+ assert((await m.request("Voice","",opts)).ok);
+ assert.equal(sent.length,1);assert.equal(sent[0].messages.at(-1).content,"guest answer");
+ assert.equal(sent[0].reasoning_effort,"low");
+ assert.equal((await m.snapshot()).today,110);
+ await m.snapshot({daily:110,monthly:null});
+ assert.equal((await m.request("Voice","",opts)).budgetReason,"cap exhausted");
+ assert.equal(sent.length,1);
+});
+test("storage failure is distinct from cap and no call can bypass it",async()=>{
+ const m=create(async()=>{throw Error()});
+ assert.equal((await m.request("Voice","",opts)).budgetReason,"meter unavailable");
+});

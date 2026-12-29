@@ -114,6 +114,8 @@ function eventReason(type) {
   return events.get(type);
 }
 function describe(reason, code) {
+  if(code===402 && ["cap exhausted","insufficient headroom","meter unavailable"].includes(reason))
+    return "Eren "+reason+" • /hangout stats";
   if (code === 403 && ["region", "model access", "permissions", "IP access", "unspecified"].includes(reason))
     return "HTTP 403 (" + reason + ")";
   if (reason === "http" && Number.isInteger(code) && code >= 300 && code <= 599)

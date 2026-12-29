@@ -10,7 +10,7 @@ const V = require("@discordjs/voice"),
 const { setTimeout: delay } = require("node:timers/promises");
 const { PassThrough, Readable } = require("node:stream");
 const economy=require("./economy.cjs");
-require("./meter.cjs").snapshot().then(()=>console.info("Eren meter ready"),()=>console.warn("Eren meter unavailable"));
+require("./meter.cjs").snapshot().then(s=>console.info("Eren meter ready",JSON.stringify({unit:s.unit,today:s.today,daily:s.daily,blocked:s.day.Voice?.blocked||0})),()=>console.warn("Eren meter unavailable"));
 const env = process.env,
   rooms = new Map();
 const {linkRequest}=require("./links.cjs");
@@ -668,7 +668,7 @@ class Room {
       });
       if (!live()) return;
       if (!r.ok) {
-        const category = r.status === 403 ? await forbiddenReason(r) : "http";
+        const category = r.budgetReason || (r.status === 403 ? await forbiddenReason(r) : "http");
         if (live()) this.fault(phase, category, r.status);
         return;
       }
