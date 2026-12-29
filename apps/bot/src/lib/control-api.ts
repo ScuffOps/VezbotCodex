@@ -74,6 +74,14 @@ export function startControlApiServer(client: BotClient) {
         return;
       }
 
+      if (url.pathname === "/api/internal/art-guidelines") {
+        res.setHeader("Cache-Control", "private, no-store");
+        const { readGuidelines } = require("../../services/art-guidelines.cjs");
+        const result = await readGuidelines(req, client);
+        writeJson(res, result.status, result.body);
+        return;
+      }
+
       if (url.pathname === "/api/eren/replay") {
         const key = process.env["EREN_CHAT_KEY"];
         res.setHeader("Cache-Control","no-store");
