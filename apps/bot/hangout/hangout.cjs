@@ -9,6 +9,54 @@ const V = require("@discordjs/voice"),
   WS = require("ws");
 const { setTimeout: delay } = require("node:timers/promises");
 const { PassThrough, Readable } = require("node:stream");
+// Normalize spoken addresses before any voice command dispatch.
+function voiceAddress(words) {
+  return words.trim().replace(/^(?:(?:hey|okay|ok|yo)[,!\s]+)?(?:daddy\s+)?(?:eren|erin|aaron|ve[sz][ -]?bot)\b[,!:.\s-]*/i, "Eren, ").trim();
+}
+
+function roundtableTopic(words) {
+  const request = words.replace(/^Eren,\s*/i, "");
+  const match = request.match(/^(?:(?:please|let['’]s|(?:can|could|will|would)(?: (?:you|we))?|i want|i need|have|do|get|start|open|call|a|the)\s+)*(?:group chat|round[ -]?table|everyone (?:to )?weigh in|convene the council)\b(?:\s+(?:please|about|on|for))?[\s,:.!?-]*(.*)$/i);
+  return match ? match[1].trim() : null;
+}
+
+async function roundtable(topic, parentSignal) {
+  if (!topic || /^(?:this|it|that|please)[.!?]*$/i.test(topic))
+    return "Give me the question in the same breath. Try round table on Friday's stream theme.";
+  if (topic.length > 650 || /https?:|@|password|api[ -]?key|token|secret|[a-z0-9_-]{32,}/i.test(topic))
+    return "Give me a short public question without links or private details.";
+  const prompt = "Give one specific recommendation in at most 14 words for a live stream. Plain speech only. Question: " + topic;
+  const messages = [{role:"user",content:prompt}];
+  const providers = [
+    ["Claude", env.ANTHROPIC_API_KEY, "https://api.anthropic.com/v1/messages",
+      key => ({"x-api-key":key,"anthropic-version":"2023-06-01"}),
+      {model:"claude-haiku-4-5-20251001",max_tokens:100,messages},
+      data => data.content.find(p => p.type === "text")?.text],
+    ["Gemini", env.GEMINI_API_KEY, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+      key => ({"x-goog-api-key":key}),
+      {contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:180}},
+      data => data.candidates[0].content.parts.find(p => p.text && !p.thought)?.text],
+    ["Grok", env.XAI_API_KEY, "https://api.grok.com/v1/responses",
+      key => ({Authorization:"Bearer "+key}),
+      {model:"grok-4.7",input:prompt,max_output_tokens:400,store:false},
+      data => data.output.find(p => p.type === "message")?.content.find(p => p.type === "output_text")?.text]
+  ].filter(([,key]) => key?.trim());
+  if (!providers.length) return "The round table needs API keys first.";
+  const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(10500)]);
+  const replies = await Promise.all(providers.map(async ([name,key,url,auth,body,read]) => {
+    try {
+      const response = await fetch(url,{method:"POST",signal,redirect:"error",
+        headers:{"Content-Type":"application/json",...auth(key.trim())},body:JSON.stringify(body)});
+      if (response.ok) {
+        const line = read(await response.json())?.replace(/\s+/g," ").trim();
+        if (line && !/https?:|@|[a-z0-9_-]{32,}/i.test(line)) return name+" says "+line.slice(0,150);
+      }
+    } catch { /* Never print request details or private input. */ }
+    return name+" didn't answer";
+  }));
+  return replies.join(". ");
+}
+
 const economy=require("./economy.cjs");
 require("./meter.cjs").snapshot().then(s=>console.info("Eren meter ready",JSON.stringify({unit:s.unit,today:s.today,daily:s.daily,monthly:s.monthly,blocked:s.day.Voice?.blocked||0})),()=>console.warn("Eren meter unavailable"));
 const env = process.env,
@@ -231,12 +279,20 @@ class Room {
   }
   add(id, via, words) {
     if (this.closed || this.paused || !words.trim()) return;
+    if (via === "voice") words = voiceAddress(words);
     if (via === "voice" && /^(?:daddy )?eren[, ]+ *(?:stop|hush|pause speaking|hold on)[.!?]*$/i.test(words.trim())) {
       this.hush();
       return;
     }
     if (via === "voice" && this.notes.voice(id, words)) return;
     if (via === "voice" && id===env.HANGOUT_VERI_ID && !this.notes.session) {
+      const topic = roundtableTopic(words);
+      if (topic !== null && !this.textOnly) {
+        this.pending.push({userId:id,via,section:"roundtable",topic});
+        this.pending = this.pending.slice(-16);
+        this.schedule();
+        return;
+      }
       const reminders=require("./reminders.cjs");
       const request=reminders.control(words,this)||reminders.parse(words);
       if(request){
@@ -461,7 +517,7 @@ class Room {
         this.player.stop(true);
         output.destroy();
       }
-    }, request ? 35000 : fallback ? 45000 : 20000);
+    }, brief?.section === "roundtable" ? 35000 : request ? 35000 : fallback ? 45000 : 20000);
     let phase = "conversation",
       reason = "transport",
       answer = "";
@@ -550,6 +606,12 @@ class Room {
       if(brief){
         if(this.notes.session || this.textOnly)return;
         phase="Eren voice";
+        if (brief.section === "roundtable") {
+          if (brief.userId !== env.HANGOUT_VERI_ID || !this.ch.members.has(brief.userId)) return;
+          const line = await roundtable(brief.topic,signal);
+          if (live() && !this.notes.session && this.ch.members.has(brief.userId)) await say(line);
+          return;
+        }
         if(brief.mix){
           if(!this.ch.members.has(brief.userId))return;
           if(!miu.ready(this))return await say('Ask about Mix It Up in ScuffPrep or LIVE.');
