@@ -20,7 +20,7 @@ function roundtableTopic(words) {
   return match ? match[1].trim() : null;
 }
 
-async function roundtable(topic, parentSignal) {
+async function roundtable(topic, parentSignal, check = false) {
   if (!topic || /^(?:this|it|that|please)[.!?]*$/i.test(topic))
     return "Give me the question in the same breath. Try round table on Friday's stream theme.";
   if (topic.length > 650 || /https?:|@|password|api[ -]?key|token|secret|[a-z0-9_-]{32,}/i.test(topic))
@@ -47,11 +47,12 @@ async function roundtable(topic, parentSignal) {
     try {
       const response = await fetch(url,{method:"POST",signal,redirect:"error",
         headers:{"Content-Type":"application/json",...auth(key.trim())},body:JSON.stringify(body)});
+      if (check) console.info("FoxRoundCheck "+name+" HTTP="+response.status);
       if (response.ok) {
         const line = read(await response.json())?.replace(/\s+/g," ").trim();
         if (line && !/https?:|@|[a-z0-9_-]{32,}/i.test(line)) return name+" says "+line.slice(0,150);
       }
-    } catch { /* Never print request details or private input. */ }
+    } catch { if (check) console.info("FoxRoundCheck "+name+" "+(signal.aborted?"timeout":"transport-or-format")); }
     return name+" didn't answer";
   }));
   return replies.join(". ");
@@ -849,3 +850,21 @@ class Room {
   }
 }
 module.exports = { Room, down, stereo, data, rooms };
+
+// Opt-in deployment diagnostic. No Discord connection or private transcripts involved.
+async function checkRoundtable() {
+  const topic = "Which color should a fox streamer use for her overlay?";
+  const host = env.HANGOUT_VERI_ID;
+  for (const alias of ["Eren", "Vezbot"]) {
+    const room = {pending:[], notes:{voice:()=>false}, schedule(){}};
+    Room.prototype.add.call(room,host,"voice",alias+", round table on "+topic);
+    const turn = room.pending[0];
+    console.info("FoxRoundCheck "+alias+" routed="+Boolean(host && turn?.section==="roundtable" && turn.topic===topic && turn.userId===host));
+  }
+  const line = await roundtable(topic,new AbortController().signal,true);
+  for (const name of ["Claude","Gemini","Grok"])
+    console.info("FoxRoundCheck "+name+" answered="+line.includes(name+" says "));
+}
+const checkUntil = Number(env.ROUNDTABLE_CHECK_UNTIL);
+if (env.RAILWAY_SERVICE_NAME === "VezbotCodex" && Date.now()<checkUntil && checkUntil-Date.now()<900000)
+  checkRoundtable().catch(()=>console.warn("FoxRoundCheck failed"));
